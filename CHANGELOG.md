@@ -18,7 +18,7 @@ Initial public release of Comply — identity and access management for AI agent
 - **Python SDK** — standard-library-only client with `@comply.tool`, automatic context capture, approval callbacks/polling, delegation, execution reporting, and fail-closed behavior.
 - **CLI** — `serve`, `init`, `demo`, `reset --demo`, `doctor`, and `user add/list`.
 - **Demo workspace** — Northstar Labs seed with 3 operators, 5 teams, 6 role templates, 9 agents, 8 policies, approvals, and a 7-day audit history, plus a 9-scenario live `comply demo`.
-- **Branding** — Comply shield icon as SVG/ICO/PNG, Apple touch icon, web app manifest, and social preview/release assets.
+- **Branding** — GreyNOC owl mark as SVG/ICO/PNG, Apple touch icon, web app manifest, and social preview/release assets.
 - **Packaging and deployment** — `pyproject.toml` wheel/sdist configuration, sdist manifest, Makefile, Dockerfile, Docker Compose, GitHub Actions CI across Python 3.11–3.13.
 - **Documentation** — README, architecture, policies, agent integration, API reference, security model, examples, and console screenshots.
 
@@ -44,6 +44,7 @@ Initial public release of Comply — identity and access management for AI agent
 - Deferred autofocus in overlays could steal focus from an eager user or automation and misdirect typed text; focus now lands synchronously when an overlay mounts.
 - Added an accessible label to the role form's custom-permission input.
 - `comply init` now creates a default `Core` team so the first-agent onboarding path works immediately; the agent form also explains how to add a team if none exist.
+- Replaced the placeholder shield brand mark with GreyNOC's owl mark across the console, favicons/PWA icons, README, screenshots, brand assets, and release artifacts.
 
 ### Notes
 

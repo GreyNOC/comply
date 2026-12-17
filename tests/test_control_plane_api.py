@@ -659,11 +659,12 @@ def test_health_static_spa_and_security_headers(client):
     assert client.get("/favicon.ico").status_code == 200
 
 
-def test_brand_icons_manifest_and_social_preview(client):
+def test_brand_icons_manifest_and_owl_assets(client):
     html = client.get("/").get_data(as_text=True)
     assert '/static/favicon.svg' in html
     assert '/static/favicon.ico' in html
     assert '/static/icons/apple-touch-icon.png' in html
+    assert '/static/owl-ink.png' in html
     assert '/manifest.webmanifest' in html
 
     manifest = client.get("/manifest.webmanifest")
@@ -697,7 +698,16 @@ def test_brand_icons_manifest_and_social_preview(client):
 
     svg = client.get("/static/favicon.svg")
     assert svg.status_code == 200
-    assert b"#C8F169" in svg.data and b"#0F1B17" in svg.data
+    assert b"data:image/png;base64," in svg.data
+    assert b"<image" in svg.data
+    assert b'aria-label="Comply"' in svg.data
+
+    for owl_path in ("/static/owl-white.png", "/static/owl-ink.png"):
+        owl = client.get(owl_path)
+        assert owl.status_code == 200
+        assert owl.headers["Content-Type"] == "image/png"
+        assert "max-age" in owl.headers.get("Cache-Control", "")
+        assert owl.data.startswith(b"\x89PNG\r\n\x1a\n")
 
 
 def test_oversized_payload_is_rejected(client):

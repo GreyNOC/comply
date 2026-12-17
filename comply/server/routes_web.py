@@ -21,7 +21,7 @@ def index():
 @web_bp.get("/static/<path:filename>")
 def static_files(filename: str):
     response = make_response(send_from_directory(STATIC_DIR, filename))
-    if filename.startswith(("fonts/", "icons/")):
+    if filename.startswith(("fonts/", "icons/", "owl-")):
         response.headers["Cache-Control"] = "public, max-age=86400"
     else:
         response.headers["Cache-Control"] = "no-cache"

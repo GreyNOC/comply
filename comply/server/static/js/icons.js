@@ -79,20 +79,13 @@ export function icon(name, size = 18, extraClass = "") {
   return `<svg class="icon ${extraClass}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 }
 
+// GreyNOC owl marks: white owl on dark surfaces, ink owl on light surfaces.
 export function logoMark(size = 32) {
-  return `<svg class="logo-mark" width="${size}" height="${size}" viewBox="0 0 32 32" aria-hidden="true">
-    <rect width="32" height="32" rx="9" fill="#C8F169"/>
-    <path d="M16 6.2l7.4 2.8v5.7c0 4.7-3 8.1-7.4 10.2-4.4-2.1-7.4-5.5-7.4-10.2V9L16 6.2z" fill="#0F1B17"/>
-    <path d="M12.6 15.8l2.4 2.4 4.4-4.8" fill="none" stroke="#C8F169" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
-  </svg>`;
+  return `<img class="logo-mark" src="/static/owl-white.png" width="${size}" height="${size}" alt="" aria-hidden="true">`;
 }
 
-export function logoMarkDark(size = 32) {
-  return `<svg class="logo-mark" width="${size}" height="${size}" viewBox="0 0 32 32" aria-hidden="true">
-    <rect width="32" height="32" rx="9" fill="#0F1B17"/>
-    <path d="M16 6.2l7.4 2.8v5.7c0 4.7-3 8.1-7.4 10.2-4.4-2.1-7.4-5.5-7.4-10.2V9L16 6.2z" fill="#C8F169"/>
-    <path d="M12.6 15.8l2.4 2.4 4.4-4.8" fill="none" stroke="#0F1B17" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
-  </svg>`;
+export function logoMarkInk(size = 32) {
+  return `<img class="logo-mark" src="/static/owl-ink.png" width="${size}" height="${size}" alt="" aria-hidden="true">`;
 }
 
 export const ICON_NAMES = Object.keys(P);

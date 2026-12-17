@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/comply-icon.svg" width="76" height="76" alt="Comply icon">
+  <img src="assets/comply-icon.svg" width="76" height="76" alt="Comply owl icon">
 </p>
 
 <h1 align="center">Comply</h1>
@@ -365,13 +365,15 @@ The test suite covers:
 
 ## Brand assets
 
-The Comply shield mark powers the console favicon, Apple touch icon, web app manifest, and release assets. Brand files live in [`assets/`](assets/):
+Comply uses **GreyNOC's owl mark** across the console favicon, Apple touch icon, web app manifest, README, and release assets. Brand files live in [`assets/`](assets/):
 
-- [`assets/comply-icon.svg`](assets/comply-icon.svg) — canonical vector mark (lime `#C8F169` / ink `#0F1B17`)
-- [`assets/comply-icon-1024.png`](assets/comply-icon-1024.png) — high-resolution transparent icon
+- [`assets/comply-icon.svg`](assets/comply-icon.svg) — canonical owl badge mark (embedded PNG, readable on light and dark surfaces)
+- [`assets/comply-icon-1024.png`](assets/comply-icon-1024.png) — 1024px owl badge icon
+- [`assets/owl-white.png`](assets/owl-white.png) — white owl for dark surfaces
+- [`assets/owl-ink.png`](assets/owl-ink.png) — ink owl for light surfaces
 - [`assets/social-preview.png`](assets/social-preview.png) — 1200×630 release/social banner
 
-Console icon variants are served from `comply/server/static/` (`favicon.svg`, `favicon.ico`, `icons/`, and `site.webmanifest`).
+Console variants are served from `comply/server/static/` (`favicon.svg`, `favicon.ico`, `icons/`, `owl-white.png`, `owl-ink.png`, and `site.webmanifest`).
 
 ---
 

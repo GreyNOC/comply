@@ -1,7 +1,7 @@
 // Comply console bootstrap: session handling, app shell, hash router, global badges, and overlays.
 
 import { loadMeta, loadSession, logout, refreshCounts, roleLabel, state } from "./api.js";
-import { icon, logoMark } from "./icons.js";
+import { icon, logoMark, logoMarkInk } from "./icons.js";
 import { avatar, closeOverlay, copyText, errorState, esc, toast } from "./ui.js";
 import { renderLogin } from "./pages/login.js";
 import * as Overview from "./pages/overview.js";
@@ -135,7 +135,7 @@ function renderFatal(error) {
   stopPolling();
   root.innerHTML = `
     <div class="boot-screen">
-      ${logoMark(42)}
+      ${logoMarkInk(46)}
       <div class="boot-text" style="margin-top:12px;">Comply</div>
       <p style="max-width:360px;text-align:center;color:var(--text-2);font-size:13px;line-height:1.55;margin-top:6px;">
         ${esc(error?.message || "Could not reach the control plane.")}
@@ -144,7 +144,7 @@ function renderFatal(error) {
     </div>
   `;
   root.querySelector("#retry-boot")?.addEventListener("click", () => {
-    root.innerHTML = `<div class="boot-screen">${logoMark(42)}<div class="boot-text">Comply</div><div class="boot-sub">Connecting…</div></div>`;
+    root.innerHTML = `<div class="boot-screen">${logoMarkInk(46)}<div class="boot-text">Comply</div><div class="boot-sub">Connecting…</div></div>`;
     boot();
   });
 }

@@ -264,9 +264,14 @@ img, svg {
   padding: 18px 8px 16px;
   color: #fff;
 }
+.logo-mark {
+  display: block;
+  flex: none;
+  object-fit: contain;
+}
 .brand .logo-mark {
   flex: none;
-  filter: drop-shadow(0 4px 10px rgba(200, 241, 105, 0.18));
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.35));
 }
 .brand-word {
   font-size: 20px;
@@ -4363,10 +4368,6 @@ tr.clickable:hover .agent-name-link,
   gap: 6px;
   font-weight: 500;
 }
-.system-chip .logo-mark {
-  border-radius: 5px;
-}
-
 /* Verify modal */
 .verify-result {
   display: flex;

@@ -1,7 +1,7 @@
 // Login screen — split hero + operator sign-in with demo account prefill.
 
 import { login, state } from "../api.js";
-import { icon, logoMark } from "../icons.js";
+import { icon, logoMark, logoMarkInk } from "../icons.js";
 import { avatar, esc, roleBadge } from "../ui.js";
 
 export function renderLogin(root, { onLogin }) {
@@ -102,7 +102,7 @@ export function renderLogin(root, { onLogin }) {
 
       <section class="login-panel" aria-label="Sign in">
         <div class="login-panel-inner">
-          <div class="login-mobile-brand">${logoMark(30)}<span>Comply</span></div>
+          <div class="login-mobile-brand">${logoMarkInk(32)}<span>Comply</span></div>
           <div class="login-kicker">Welcome back</div>
           <h1 class="login-title">Sign in to your workspace</h1>
           <p class="login-sub">Continue to <strong>${esc(workspaceName)}</strong> to manage agent identities, policies, and approvals.</p>

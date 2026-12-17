@@ -1,6 +1,6 @@
 // Shared UI primitives: formatting, badges, toasts, overlays, trace rendering, and the audit detail drawer.
 
-import { icon, logoMark } from "./icons.js";
+import { icon, logoMarkInk } from "./icons.js";
 
 // ---------------------------------------------------------------------------
 // Basics
@@ -928,7 +928,7 @@ export function openAuditDetail(event) {
       ? `${avatar(event.actor_name || "Operator", "sm")}<span>${esc(event.actor_name || "Operator")}</span>`
       : event.actor_type === "agent"
         ? `${avatar(event.actor_name || "Agent", "sm", true)}<span>${esc(event.actor_name || "Agent")}</span>`
-        : `<span class="system-chip">${logoMark(18)}<span>${esc(event.actor_name || "Comply")}</span></span>`;
+        : `<span class="system-chip">${logoMarkInk(18)}<span>${esc(event.actor_name || "Comply")}</span></span>`;
 
   const body = `
     <div class="audit-detail">
