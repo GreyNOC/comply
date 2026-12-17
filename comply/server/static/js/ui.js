@@ -815,10 +815,16 @@ function mountOverlay({ variant, size = "md", title, subtitle, body = "", footer
   });
   overlayState = { close, panel };
 
+  // Focus synchronously so an eager user (or automation) who starts typing
+  // immediately never has focus stolen by a deferred animation callback.
+  const auto =
+    panel.querySelector("[data-autofocus]") ||
+    panel.querySelector("input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])") ||
+    panel.querySelector("[data-overlay-close]") ||
+    panel;
+  auto.focus({ preventScroll: true });
   window.requestAnimationFrame(() => {
     panel.classList.add("is-open");
-    const auto = panel.querySelector("[data-autofocus]") || panel.querySelector("input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])") || panel.querySelector("[data-overlay-close]") || panel;
-    auto.focus({ preventScroll: true });
   });
 
   if (onMount) onMount(panel, { close });

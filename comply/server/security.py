@@ -42,7 +42,8 @@ class KeyManager:
         self.data_dir = Path(data_dir).expanduser().resolve()
         self.data_dir.mkdir(parents=True, exist_ok=True)
         try:
-            os.chmod(self.data_dir, 0o700)
+            # Owner-only (0700) is intentional: this directory holds signing keys and the database.
+            os.chmod(self.data_dir, 0o700)  # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions
         except OSError:
             pass
         self.issuer = issuer.rstrip("/") or "comply"

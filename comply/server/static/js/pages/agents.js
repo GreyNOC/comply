@@ -369,6 +369,7 @@ export async function openAgentForm({ agent = null, onSaved }) {
               <option value="" disabled${agent ? "" : " selected"}>Select a team</option>
               ${teamOptions}
             </select>
+            ${(meta.teams || []).length ? "" : '<span class="hint">No teams yet. Add one in <a href="#/settings">Settings</a> before registering an agent.</span>'}
           </div>
           <div class="field">
             <label for="agent-environment">Environment</label>

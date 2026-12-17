@@ -21,15 +21,33 @@ def index():
 @web_bp.get("/static/<path:filename>")
 def static_files(filename: str):
     response = make_response(send_from_directory(STATIC_DIR, filename))
-    if filename.startswith("fonts/"):
+    if filename.startswith(("fonts/", "icons/")):
         response.headers["Cache-Control"] = "public, max-age=86400"
     else:
         response.headers["Cache-Control"] = "no-cache"
     return response
 
 
+@web_bp.get("/manifest.webmanifest")
+def manifest():
+    response = make_response(
+        send_from_directory(STATIC_DIR, "site.webmanifest", mimetype="application/manifest+json")
+    )
+    response.headers["Cache-Control"] = "public, max-age=3600"
+    return response
+
+
+@web_bp.get("/apple-touch-icon.png")
+def apple_touch_icon():
+    response = make_response(
+        send_from_directory(str(STATIC_DIR / "icons"), "apple-touch-icon.png", mimetype="image/png")
+    )
+    response.headers["Cache-Control"] = "public, max-age=86400"
+    return response
+
+
 @web_bp.get("/favicon.ico")
 def favicon():
-    response = make_response(send_from_directory(STATIC_DIR, "favicon.svg", mimetype="image/svg+xml"))
+    response = make_response(send_from_directory(STATIC_DIR, "favicon.ico", mimetype="image/x-icon"))
     response.headers["Cache-Control"] = "public, max-age=86400"
     return response

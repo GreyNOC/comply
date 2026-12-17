@@ -1,6 +1,14 @@
-# Comply
+<p align="center">
+  <img src="assets/comply-icon.svg" width="76" height="76" alt="Comply icon">
+</p>
 
-**Identity and access management for AI agents.** Give every agent a verifiable identity, short-lived credentials, least-privilege scopes, policy guardrails, human approvals, and a tamper-evident audit trail — without slowing your teams down.
+<h1 align="center">Comply</h1>
+
+<p align="center">
+  <a href="https://github.com/GreyNOC/comply/actions/workflows/ci.yml"><img src="https://github.com/GreyNOC/comply/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+</p>
+
+<p align="center"><strong>Identity and access management for AI agents.</strong><br>Give every agent a verifiable identity, short-lived credentials, least-privilege scopes, policy guardrails, human approvals, and a tamper-evident audit trail — without slowing your teams down.</p>
 
 ![Comply overview](docs/screenshots/overview.png)
 
@@ -98,10 +106,10 @@ python3 -m comply demo --wait
 ```bash
 python3 -m pip install -e ".[dev]"   # adds the `comply` console script
 comply --version
-make test                            # 112 automated tests
+make test                            # 113 automated tests
 ```
 
-All commands in the docs work with `python3 -m comply ...` even without installing.
+All commands in the docs work with `python3 -m comply ...` even without installing. Prebuilt wheels, source distributions, checksums, and brand assets are attached to [GitHub Releases](https://github.com/GreyNOC/comply/releases).
 
 ---
 
@@ -210,7 +218,7 @@ The console is responsive and works down to mobile widths (off-canvas navigation
 | Command | Purpose |
 | --- | --- |
 | `comply serve [--host 127.0.0.1] [--port 8420] [--no-demo]` | Run the control plane and console. Auto-seeds the demo workspace on an empty database unless `--no-demo`. |
-| `comply init --email … --password … --workspace "Acme AI"` | Initialize a clean, non-demo workspace with an admin account and role templates. |
+| `comply init --email … --password … --workspace "Acme AI"` | Initialize a clean, non-demo workspace with an admin account, role templates, and a default `Core` team. |
 | `comply demo [--url http://localhost:8420] [--wait]` | Run the scripted 9-scenario SDK demo against a running demo server. `--wait` waits for human approval of the high-value payment. |
 | `comply doctor` | Check database, operators, signing key, mode, and audit hash-chain integrity. |
 | `comply reset --demo --yes` | Delete local data and recreate a fresh Northstar Labs demo workspace. |
@@ -309,11 +317,14 @@ Comply/
 │       ├── routes_control.py# /api/* console API + sessions
 │       ├── catalog.py       # Permission catalog and condition field reference
 │       └── static/          # Dependency-free console (HTML/CSS/ES modules, local fonts)
-├── tests/                   # 112 pytest tests (policy engine, API, SDK, CLI, audit tampering)
+├── tests/                   # 113 pytest tests (policy engine, API, SDK, CLI, audit tampering)
 ├── examples/                # Runnable reference agents
 ├── docs/                    # Architecture, policies, integration, API, security, screenshots
+├── assets/                  # Comply icon (SVG/PNG) and 1200×630 social preview
+├── .github/workflows/ci.yml # CI: Python 3.11–3.13 tests + package smoke test
+├── CHANGELOG.md             # Release history
 ├── Dockerfile / docker-compose.yml
-├── pyproject.toml
+├── pyproject.toml / MANIFEST.in
 └── Makefile
 ```
 
@@ -348,6 +359,19 @@ The test suite covers:
 - [Integrating agents](docs/integrating-agents.md) — SDK patterns, approvals, delegation, raw HTTP, downstream JWKS verification, framework adapters.
 - [API reference](docs/api-reference.md) — endpoints, request/response shapes, error codes, status codes.
 - [Security](docs/security.md) — threat model, implemented controls, operations checklist, and known limitations.
+- [Changelog](CHANGELOG.md) — release history and verification notes.
+
+---
+
+## Brand assets
+
+The Comply shield mark powers the console favicon, Apple touch icon, web app manifest, and release assets. Brand files live in [`assets/`](assets/):
+
+- [`assets/comply-icon.svg`](assets/comply-icon.svg) — canonical vector mark (lime `#C8F169` / ink `#0F1B17`)
+- [`assets/comply-icon-1024.png`](assets/comply-icon-1024.png) — high-resolution transparent icon
+- [`assets/social-preview.png`](assets/social-preview.png) — 1200×630 release/social banner
+
+Console icon variants are served from `comply/server/static/` (`favicon.svg`, `favicon.ico`, `icons/`, and `site.webmanifest`).
 
 ---
 

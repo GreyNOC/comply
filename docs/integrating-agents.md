@@ -198,7 +198,7 @@ curl -s -X POST "$COMPLY_URL/v1/auth/token" \
 
 ```json
 {
-  "access_token": "eyJhbGciOiJFZERTQSIsImtpZCI6Imtf...",
+  "access_token": "<EdDSA JWT>",
   "token_type": "Bearer",
   "expires_in": 300,
   "expires_at": "2026-12-17T16:35:00Z",

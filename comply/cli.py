@@ -322,6 +322,7 @@ def cmd_init(args: argparse.Namespace) -> int:
 
     _print_banner(f"Initialized workspace '{workspace}'", "A clean, non-demo workspace is ready.")
     print("  Admin         " + _cyan(email))
+    print("  Default team  Core (add more in Settings)")
     print("  Database      " + _dim(str(db_path)))
     print("  Data dir      " + _dim(str(data_dir)))
     print()

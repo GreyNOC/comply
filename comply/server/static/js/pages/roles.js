@@ -250,6 +250,7 @@ function openRoleForm({ role = null, meta, ctx }) {
           <div class="perm-group-title">Custom permissions</div>
           <div class="selected-perms" id="custom-perms"></div>
           <div class="custom-perm-row">
+            <label class="sr-only" for="custom-perm-input">Custom permission</label>
             <input class="input input-mono" id="custom-perm-input" type="text" placeholder="e.g. billing:approve or reports:*" autocomplete="off" spellcheck="false">
             <button class="btn btn-secondary btn-sm" type="button" id="custom-perm-add">${icon("plus", 13)}<span>Add</span></button>
           </div>

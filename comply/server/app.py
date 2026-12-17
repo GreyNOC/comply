@@ -78,7 +78,8 @@ def create_app(config: dict[str, Any] | None = None) -> Flask:
     data_dir = Path(str(app.config["DATA_DIR"])).expanduser().resolve()
     data_dir.mkdir(parents=True, exist_ok=True)
     try:
-        os.chmod(data_dir, 0o700)
+        # Owner-only (0700) is intentional: this directory holds signing keys and the database.
+        os.chmod(data_dir, 0o700)  # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions
     except OSError:
         pass
     db_path = app.config.get("DB_PATH") or str(data_dir / "comply.db")

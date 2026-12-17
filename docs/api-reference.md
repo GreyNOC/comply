@@ -267,9 +267,12 @@ Each approval includes `agent`, parsed `context`, `policy_ids`, timestamps, `dec
 | `PUT` | `/api/settings` | Admin | Update `workspace_name`, `approval_ttl_minutes`, `default_token_ttl_minutes`, `max_token_ttl_minutes` (1–1440). Default TTL cannot exceed max TTL. |
 | `POST` | `/api/teams` | Admin | Body `{name, description?}`. Returns `201 {team}`. Duplicate names → `409 team_name_conflict`. |
 
-### Health
+### Health and web console assets
 
-`GET /healthz` → `{ "status": "ok", "service": "Comply", "version": "0.1.0", "time": "…" }`.
+- `GET /healthz` → `{ "status": "ok", "service": "Comply", "version": "0.1.0", "time": "…" }`.
+- `GET /manifest.webmanifest` → PWA manifest (`application/manifest+json`) referencing the Comply 192px, 512px, and maskable icons.
+- `GET /favicon.ico`, `GET /apple-touch-icon.png`, `GET /static/favicon.svg` → Comply brand icon variants.
+- `GET /` and `GET /static/<path>` → console SPA and local assets (CSS, ES modules, bundled fonts, icons). Static assets use path-safe serving with conservative cache headers.
 
 ---
 

@@ -102,6 +102,8 @@ def test_init_creates_clean_workspace_and_materializes_keys(tmp_path):
         assert conn.execute("SELECT value FROM settings WHERE key='workspace_name'").fetchone()["value"] == "Acme AI"
         assert conn.execute("SELECT value FROM meta WHERE key='demo_seeded'").fetchone()["value"] == "0"
         assert conn.execute("SELECT COUNT(*) AS c FROM roles").fetchone()["c"] == 6
+        teams = conn.execute("SELECT id, name FROM teams").fetchall()
+        assert [(t["id"], t["name"]) for t in teams] == [("team_core", "Core")]
         assert conn.execute("SELECT COUNT(*) AS c FROM agents").fetchone()["c"] == 0
         initialized = conn.execute("SELECT event_type FROM audit_events").fetchone()["event_type"]
         assert initialized == "workspace.initialized"

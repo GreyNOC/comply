@@ -884,12 +884,17 @@ def init_workspace(
     admin_password: str,
     workspace_name: str,
 ) -> dict[str, Any]:
-    """Create a clean, non-demo workspace with an admin and role templates."""
+    """Create a clean, non-demo workspace with an admin, role templates, and a default team."""
     now = utcnow()
     now_ts = iso(now)
     set_setting(conn, "workspace_name", workspace_name)
     set_meta(conn, "demo_seeded", "0")
     set_meta(conn, "initialized_at", now_ts)
+    # A default team keeps the "register your first agent" onboarding path productive.
+    conn.execute(
+        "INSERT INTO teams(id, name, description) VALUES (?, ?, ?)",
+        ("team_core", "Core", "Default team for your first agents. Add more teams in Settings."),
+    )
     for role in ROLE_TEMPLATES:
         conn.execute(
             "INSERT INTO roles(id, name, description, permissions, builtin, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)",
@@ -911,7 +916,7 @@ def init_workspace(
         resource="workspace",
         decision="initialized",
         reason=f"Initialized workspace '{workspace_name}' with a clean security baseline",
-        context={"workspace_name": workspace_name, "admin_email": email},
+        context={"workspace_name": workspace_name, "admin_email": email, "default_team": "Core"},
         ts=now_ts,
     )
     return {"id": "usr_admin", "email": email, "name": admin_name.strip(), "role": "admin", "title": "Workspace Admin"}

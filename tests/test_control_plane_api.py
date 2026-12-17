@@ -659,6 +659,47 @@ def test_health_static_spa_and_security_headers(client):
     assert client.get("/favicon.ico").status_code == 200
 
 
+def test_brand_icons_manifest_and_social_preview(client):
+    html = client.get("/").get_data(as_text=True)
+    assert '/static/favicon.svg' in html
+    assert '/static/favicon.ico' in html
+    assert '/static/icons/apple-touch-icon.png' in html
+    assert '/manifest.webmanifest' in html
+
+    manifest = client.get("/manifest.webmanifest")
+    assert manifest.status_code == 200
+    assert manifest.headers["Content-Type"].startswith("application/manifest+json")
+    data = manifest.get_json(force=True)
+    assert data["short_name"] == "Comply"
+    assert data["theme_color"] == "#0f1b17"
+    icon_srcs = {icon["src"] for icon in data["icons"]}
+    assert icon_srcs == {
+        "/static/icons/icon-192.png",
+        "/static/icons/icon-512.png",
+        "/static/icons/icon-maskable-512.png",
+    }
+    for src in icon_srcs:
+        icon = client.get(src)
+        assert icon.status_code == 200
+        assert icon.headers["Content-Type"] == "image/png"
+        assert "max-age" in icon.headers.get("Cache-Control", "")
+        assert icon.data.startswith(b"\x89PNG\r\n\x1a\n")
+
+    ico = client.get("/favicon.ico")
+    assert ico.status_code == 200
+    assert ico.headers["Content-Type"] == "image/x-icon"
+    assert ico.data.startswith(b"\x00\x00\x01\x00")
+
+    apple = client.get("/apple-touch-icon.png")
+    assert apple.status_code == 200
+    assert apple.headers["Content-Type"] == "image/png"
+    assert "max-age" in apple.headers.get("Cache-Control", "")
+
+    svg = client.get("/static/favicon.svg")
+    assert svg.status_code == 200
+    assert b"#C8F169" in svg.data and b"#0F1B17" in svg.data
+
+
 def test_oversized_payload_is_rejected(client):
     headers = login(client, ADMIN)
     huge = {"name": "X", "description": "a" * (1024 * 1024 + 100)}

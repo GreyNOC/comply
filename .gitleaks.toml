@@ -1,0 +1,8 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Documentation examples use deliberately truncated fake JWTs"
+regexes = [
+  '''eyJhbGciOiJFZERTQSIsImtpZCI6Imtf\.\.\.''',
+]
