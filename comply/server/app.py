@@ -28,6 +28,9 @@ CSP = (
     "img-src 'self' data:; "
     "font-src 'self'; "
     "connect-src 'self'; "
+    "manifest-src 'self'; "
+    "worker-src 'self'; "
+    "object-src 'none'; "
     "frame-ancestors 'none'; "
     "base-uri 'self'; "
     "form-action 'self'"
@@ -39,6 +42,8 @@ _HTTP_CODES = {
     403: "forbidden",
     404: "not_found",
     405: "method_not_allowed",
+    423: "locked",
+    503: "service_unavailable",
     413: "payload_too_large",
     429: "rate_limited",
 }
@@ -123,13 +128,54 @@ def create_app(config: dict[str, Any] | None = None) -> Flask:
             }
         )
 
+    @app.get("/readyz")
+    def readyz():
+        checks: dict[str, Any] = {}
+        ready = True
+        try:
+            with db.read() as conn:
+                conn.execute("SELECT 1").fetchone()
+                row = conn.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
+                checks["database"] = "ok"
+                checks["schema_version"] = str(row["value"]) if row else None
+                if not row:
+                    ready = False
+        except Exception:  # noqa: BLE001
+            logging.getLogger("comply").exception("Readiness database check failed")
+            checks["database"] = "error"
+            ready = False
+        key_file = data_dir / "signing_key.pem"
+        checks["signing_key"] = "ok" if key_file.is_file() else "missing"
+        if not key_file.is_file():
+            ready = False
+        payload = {
+            "status": "ready" if ready else "not_ready",
+            "service": "Comply",
+            "version": __version__,
+            "checks": checks,
+            "time": now_iso(),
+        }
+        response = jsonify(payload)
+        response.status_code = 200 if ready else 503
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
     @app.after_request
     def security_headers(response):
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-        response.headers.setdefault("Content-Security-Policy", CSP)
+        response.headers.setdefault(
+            "Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+        )
+        response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+        response.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
+        response.headers.setdefault("X-Permitted-Cross-Domain-Policies", "none")
+        csp = CSP
+        if app.config.get("SESSION_COOKIE_SECURE"):
+            response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+            csp = CSP + "; upgrade-insecure-requests"
+        response.headers.setdefault("Content-Security-Policy", csp)
         path = request.path or ""
         if (path.startswith("/api/") or path.startswith("/v1/")) and "Cache-Control" not in response.headers:
             response.headers["Cache-Control"] = "no-store"

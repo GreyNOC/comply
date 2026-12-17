@@ -1,0 +1,713 @@
+openapi: 3.1.0
+info:
+  title: Comply Agent API
+  version: 0.2.0
+  summary: Machine-readable contract for the agent-facing Comply API.
+  description: |
+    Short-lived Ed25519 credentials, policy authorization, human approvals,
+    scoped delegation, and execution reporting for AI agents.
+
+    This specification covers the public and `/v1` agent routes. The `/api/*`
+    operator/console API uses session cookies plus CSRF tokens and is documented
+    in `docs/api-reference.md`.
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: http://localhost:8420
+    description: Local development control plane
+  - url: https://comply.example.com
+    description: Production deployment (set via COMPLY_PUBLIC_URL)
+tags:
+  - name: Health
+  - name: Discovery
+  - name: Credentials
+  - name: Authorization
+  - name: Approvals
+  - name: Execution
+security: []
+paths:
+  /healthz:
+    get:
+      tags: [Health]
+      summary: Liveness and version probe
+      operationId: healthz
+      responses:
+        "200":
+          description: Service is alive
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+  /readyz:
+    get:
+      tags: [Health]
+      summary: Readiness probe (database, schema version, signing key)
+      operationId: readyz
+      responses:
+        "200":
+          description: Service is ready to handle agent traffic
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ready"
+        "503":
+          description: Service is not ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ready"
+  /.well-known/jwks.json:
+    get:
+      tags: [Discovery]
+      summary: Ed25519 public key set (JWKS)
+      operationId: getJwks
+      responses:
+        "200":
+          description: Public signing keys
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Jwks"
+  /v1/jwks.json:
+    get:
+      tags: [Discovery]
+      summary: Alias for the JWKS endpoint
+      operationId: getJwksAlias
+      responses:
+        "200":
+          description: Public signing keys
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Jwks"
+  /.well-known/openid-configuration:
+    get:
+      tags: [Discovery]
+      summary: Issuer and key/token endpoint metadata
+      operationId: getDiscovery
+      responses:
+        "200":
+          description: Discovery document
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /v1/auth/token:
+    post:
+      tags: [Credentials]
+      summary: Exchange an agent API key for a short-lived scoped JWT
+      operationId: issueToken
+      security:
+        - apiKeyHeader: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TokenRequest"
+      responses:
+        "200":
+          description: Short-lived agent token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Agent inactive, requested scope not granted, or no scopes assigned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "423":
+          $ref: "#/components/responses/LockedDown"
+  /v1/auth/delegate:
+    post:
+      tags: [Credentials]
+      summary: Mint a narrower, shorter-lived token for the same or another active agent
+      operationId: delegateToken
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DelegateRequest"
+      responses:
+        "200":
+          description: Delegated token with an actor chain
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Missing iam:delegate, scope exceeds parent/target, or inactive agent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "423":
+          $ref: "#/components/responses/LockedDown"
+  /v1/authorize:
+    post:
+      tags: [Authorization]
+      summary: Evaluate entitlements and guardrails for an action
+      description: |
+        Always returns HTTP 200 for policy outcomes. Check `decision`:
+        `allow`, `deny`, or `require_approval`. Every decision is written to the
+        hash-chained audit log. When the workspace is in emergency lockdown,
+        every request is denied with code `workspace_locked_down`.
+      operationId: authorize
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthorizeRequest"
+      responses:
+        "200":
+          description: Authorization decision with an explainability trace
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthorizeResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /v1/approvals/{approval_id}:
+    get:
+      tags: [Approvals]
+      summary: Poll an approval owned by the authenticated agent
+      operationId: getApproval
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: approval_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Approval status and reviewer details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Approval"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/executions:
+    post:
+      tags: [Execution]
+      summary: Report the outcome of an allowed tool execution
+      description: "Idempotent per `request_id`. Use `status: success` or `error`."
+      operationId: reportExecution
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExecutionRequest"
+      responses:
+        "200":
+          description: Execution outcome recorded (or already recorded)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExecutionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: No allowed authorization exists for this agent and request_id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/me:
+    get:
+      tags: [Credentials]
+      summary: Inspect the authenticated agent, token claims, and entitlements
+      operationId: getMe
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Agent identity, token claims, and entitlements
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Agent is suspended or revoked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+components:
+  securitySchemes:
+    apiKeyHeader:
+      type: apiKey
+      in: header
+      name: X-Comply-Key
+      description: Agent API key (`cmp_sk_...`) used only for token exchange.
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Short-lived EdDSA agent token issued by `/v1/auth/token` or `/v1/auth/delegate`.
+  responses:
+    BadRequest:
+      description: Invalid input or malformed JSON
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unauthorized:
+      description: Missing, invalid, expired, or revoked credentials
+      headers:
+        WWW-Authenticate:
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Forbidden:
+      description: Authenticated but not allowed to perform this request
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: Resource not found (or not visible to this agent)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    LockedDown:
+      description: Workspace is in emergency lockdown; token issuance/delegation is paused
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    Health:
+      type: object
+      required: [status, service, version, time]
+      properties:
+        status:
+          type: string
+          const: ok
+        service:
+          type: string
+          const: Comply
+        version:
+          type: string
+          example: 0.2.0
+        time:
+          type: string
+          format: date-time
+    Ready:
+      type: object
+      required: [status, service, version, checks]
+      properties:
+        status:
+          type: string
+          enum: [ready, not_ready]
+        service:
+          type: string
+          const: Comply
+        version:
+          type: string
+        checks:
+          type: object
+          properties:
+            database:
+              type: string
+              enum: [ok, error]
+            schema_version:
+              type: [string, "null"]
+            signing_key:
+              type: string
+              enum: [ok, missing]
+        time:
+          type: string
+          format: date-time
+    Jwks:
+      type: object
+      required: [keys]
+      properties:
+        keys:
+          type: array
+          items:
+            type: object
+            required: [kty, crv, x, kid, alg]
+            properties:
+              kty:
+                type: string
+                const: OKP
+              crv:
+                type: string
+                const: Ed25519
+              x:
+                type: string
+              kid:
+                type: string
+              use:
+                type: string
+                const: sig
+              alg:
+                type: string
+                const: EdDSA
+    Error:
+      type: object
+      required: [error, code]
+      properties:
+        error:
+          type: string
+        code:
+          type: string
+          examples:
+            - validation_error
+            - missing_token
+            - token_expired
+            - token_revoked
+            - invalid_api_key
+            - agent_inactive
+            - scope_not_granted
+            - workspace_locked_down
+          example: invalid_token
+      additionalProperties: true
+    TokenRequest:
+      type: object
+      properties:
+        scopes:
+          type: array
+          maxItems: 60
+          items:
+            type: string
+          description: Optional subset of the agent's potential scopes.
+          example: [payments:charge, payments:read]
+        ttl_seconds:
+          type: integer
+          minimum: 1
+          description: Requested token lifetime, capped by agent and workspace limits.
+          example: 300
+        purpose:
+          type: string
+          maxLength: 200
+          example: vendor payment
+    TokenResponse:
+      type: object
+      required: [access_token, token_type, expires_in, expires_at, scope, scopes, jti, agent]
+      properties:
+        access_token:
+          type: string
+          description: EdDSA-signed JWT.
+        token_type:
+          type: string
+          const: Bearer
+        expires_in:
+          type: integer
+          example: 300
+        expires_at:
+          type: string
+          format: date-time
+        scope:
+          type: string
+          description: Space-delimited scope string.
+          example: payments:charge payments:read
+        scopes:
+          type: array
+          items:
+            type: string
+        jti:
+          type: string
+          example: tok_0123456789abcdef
+        purpose:
+          type: string
+        agent:
+          type: object
+          additionalProperties: true
+          properties:
+            id:
+              type: string
+              example: agt_finance_ops
+            name:
+              type: string
+              example: Finance Ops
+            environment:
+              type: string
+              enum: [production, staging, development]
+            risk_tier:
+              type: string
+              enum: [low, medium, high, critical]
+            status:
+              type: string
+              enum: [active, suspended, revoked]
+        act:
+          type: array
+          description: Actor chain for delegated tokens.
+          items:
+            type: object
+            properties:
+              sub:
+                type: string
+              agent_name:
+                type: string
+    DelegateRequest:
+      type: object
+      required: [scopes]
+      properties:
+        agent_id:
+          type: string
+          description: Optional target agent; defaults to the calling agent.
+        scopes:
+          type: array
+          minItems: 1
+          maxItems: 60
+          items:
+            type: string
+          example: [web:search]
+        ttl_seconds:
+          type: integer
+          minimum: 1
+          description: Clamped to the parent token's remaining lifetime and target/workspace limits.
+          example: 300
+        purpose:
+          type: string
+          maxLength: 200
+          example: Fetch competitor pricing pages
+    AuthorizeRequest:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          description: Concrete `resource:action`; wildcards are rejected.
+          example: payments:charge
+        resource:
+          type: string
+          maxLength: 240
+          default: "*"
+          example: payments/vendor/northwind-cloud
+        context:
+          type: object
+          description: Tool context (≤16 KB). Server-verified fields override client values.
+          additionalProperties: true
+          example:
+            amount_usd: 1250
+            currency: USD
+        approval_id:
+          type: string
+          description: Single-use approval to consume when retrying a paused request.
+          example: apr_0123456789
+    AuthorizeResponse:
+      type: object
+      required: [decision, allowed, code, reason, action, resource, request_id, trace]
+      properties:
+        decision:
+          type: string
+          enum: [allow, deny, require_approval]
+        allowed:
+          type: boolean
+        code:
+          type: string
+          examples: [allowed, policy_denied, no_entitlement, token_scope, approval_required, approval_invalid, agent_inactive, rate_limited, workspace_locked_down]
+          example: allowed
+        reason:
+          type: string
+        action:
+          type: string
+        resource:
+          type: string
+        request_id:
+          type: string
+          example: req_0123456789abcdef
+        approval_id:
+          type: string
+        approval_url:
+          type: string
+        approval_status:
+          type: string
+          enum: [pending, approved, denied, expired]
+        expires_at:
+          type: string
+          format: date-time
+        approved_by:
+          type: string
+          description: Present when this request consumed an approval.
+        lockdown_reason:
+          type: string
+        trace:
+          $ref: "#/components/schemas/DecisionTrace"
+        retry_after_seconds:
+          type: integer
+          description: Present when the agent rate limit was exceeded.
+    DecisionTrace:
+      type: object
+      required: [steps, matched_policies, effective_grants]
+      properties:
+        steps:
+          type: array
+          items:
+            type: object
+            required: [step, status, detail]
+            properties:
+              step:
+                type: string
+                examples: [token_scope, agent_status, entitlement, guardrails, workspace_lockdown, approval, decision]
+              label:
+                type: string
+              status:
+                type: string
+                examples: [pass, fail, allow, deny, approval_required, not_required, required]
+              detail:
+                type: string
+        matched_policies:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              name:
+                type: string
+              effect:
+                type: string
+                enum: [allow, deny, require_approval]
+              fail_safe:
+                type: boolean
+        effective_grants:
+          type: array
+          items:
+            type: string
+        required_approval_policy_ids:
+          type: array
+          items:
+            type: string
+        delegation:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        request:
+          type: object
+          properties:
+            action:
+              type: string
+            resource:
+              type: string
+        simulation:
+          type: boolean
+      additionalProperties: true
+    Approval:
+      type: object
+      required: [id, agent_id, action, resource, context, reason, status, requested_at, expires_at]
+      properties:
+        id:
+          type: string
+          example: apr_0123456789
+        agent_id:
+          type: string
+          example: agt_finance_ops
+        action:
+          type: string
+        resource:
+          type: string
+        context:
+          type: object
+          additionalProperties: true
+        reason:
+          type: string
+        policy_ids:
+          type: array
+          items:
+            type: string
+        status:
+          type: string
+          enum: [pending, approved, denied, expired]
+        requested_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        decided_at:
+          type: [string, "null"]
+          format: date-time
+        decided_by:
+          type: [string, "null"]
+        decision_note:
+          type: [string, "null"]
+        consumed_at:
+          type: [string, "null"]
+          format: date-time
+        consumed_request_id:
+          type: [string, "null"]
+        approval_url:
+          type: string
+        agent:
+          type: object
+          additionalProperties: true
+      additionalProperties: true
+    ExecutionRequest:
+      type: object
+      required: [request_id, status]
+      properties:
+        request_id:
+          type: string
+          example: req_0123456789abcdef
+        status:
+          type: string
+          enum: [success, error]
+        duration_ms:
+          type: number
+          minimum: 0
+          maximum: 3600000
+          example: 148.2
+        error:
+          type: string
+          maxLength: 500
+    ExecutionResponse:
+      type: object
+      required: [ok, duplicate, event_id, event_type]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        duplicate:
+          type: boolean
+        event_id:
+          type: integer
+        event_type:
+          type: string
+          enum: [execution.completed, execution.failed]

@@ -1,6 +1,6 @@
 # Examples
 
-Both examples run against a local Comply server. Start one first:
+All examples run against a local Comply server. Start one first:
 
 ```bash
 python3 -m comply serve
@@ -22,6 +22,15 @@ python3 examples/billing_agent.py --demo --wait   # blocks until a reviewer appr
 ```
 
 Demonstrates explicit context, amount thresholds, and the SDK's approval-wait flow with `on_approval_required`.
+
+## Async billing agent
+
+```bash
+python3 examples/async_agent.py --demo          # async guarded tools and async helpers
+python3 examples/async_agent.py --demo --wait   # awaits approval with an async callback
+```
+
+Demonstrates `async def` tools, `await comply.authorize_async(...)`, `await comply.me_async()`, and an async `on_approval_required` callback without blocking the event loop.
 
 ## Using your own agent
 

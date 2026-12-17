@@ -55,7 +55,7 @@ Exchange an agent API key for a short-lived Ed25519-signed JWT.
 }
 ```
 
-**Errors:** `400 ttl_exceeds_max` (`max_ttl_seconds` included), `400 ttl_invalid`, `400 scope_invalid`, `401 missing_api_key`, `401 invalid_api_key`, `403 agent_inactive` (`agent_status` included), `403 scope_not_granted` (`scope`, `granted_scopes`), `403 no_scopes`.
+**Errors:** `400 ttl_exceeds_max` (`max_ttl_seconds` included), `400 ttl_invalid`, `400 scope_invalid`, `401 missing_api_key`, `401 invalid_api_key`, `403 agent_inactive` (`agent_status` included), `403 scope_not_granted` (`scope`, `granted_scopes`), `403 no_scopes`, `423 workspace_locked_down` (`lockdown_reason` included).
 
 **JWT claims:** `iss` (public URL), `aud` (`comply-api`), `sub` (agent ID), `iat`, `nbf`, `exp`, `jti`, `scope` (space-delimited), `scopes` (array), `agent_name`, `env`, `team_id`, `risk_tier`, `ver` (token version), `purpose`, `amr` (`["api_key"]` or `["token_exchange"]`), and `act` (actor chain array) when delegated. Header: `alg=EdDSA`, `kid`.
 
@@ -82,7 +82,7 @@ Issue a narrower, shorter token for the same or another active agent.
 
 **200 response:** same shape as token exchange plus `"act": [{ "sub": "<parent-agent-id>", "agent_name": "<parent name>" }]`. Nested delegation appends to the chain.
 
-**Errors:** `400 scope_invalid`, `400 ttl_exceeds_max`, `403 delegation_not_allowed` (no `iam:delegate`), `403 scope_exceeds_parent` (`scope`, `parent_scopes`), `403 scope_not_granted` (`scope`, `target_scopes`), `403 agent_inactive`, `404 agent_not_found`, `401` token errors.
+**Errors:** `400 scope_invalid`, `400 ttl_exceeds_max`, `403 delegation_not_allowed` (no `iam:delegate`), `403 scope_exceeds_parent` (`scope`, `parent_scopes`), `403 scope_not_granted` (`scope`, `target_scopes`), `403 agent_inactive`, `404 agent_not_found`, `401` token errors, `423 workspace_locked_down`.
 
 ### `POST /v1/authorize`
 
@@ -111,10 +111,10 @@ Evaluate policy for a concrete action. Always returns HTTP 200 for policy outcom
 | `decision` | `allowed` | Typical `code` | Meaning |
 | --- | --- | --- | --- |
 | `allow` | `true` | `allowed` | Execute the tool. |
-| `deny` | `false` | `policy_denied`, `no_entitlement`, `token_scope`, `agent_inactive`, `rate_limited`, `approval_invalid` | Do not execute. |
+| `deny` | `false` | `policy_denied`, `no_entitlement`, `token_scope`, `agent_inactive`, `rate_limited`, `approval_invalid`, `workspace_locked_down` | Do not execute. |
 | `require_approval` | `false` | `approval_required` | Paused; includes `approval_id`, `approval_url`, `expires_at`. |
 
-The response also contains `action`, `resource`, `request_id`, `reason`, and a full `trace` (`steps`, `matched_policies`, `effective_grants`, optional `required_approval_policy_ids`, `approval_record`, `delegation`). When `approved_by` is present, the approval was consumed by this request.
+The response also contains `action`, `resource`, `request_id`, `reason`, and a full `trace` (`steps`, `matched_policies`, `effective_grants`, optional `required_approval_policy_ids`, `approval_record`, `delegation`). When `approved_by` is present, the approval was consumed by this request. When the workspace is in **emergency lockdown**, every request returns `deny` / `workspace_locked_down`, includes `lockdown_reason`, and adds a first `workspace_lockdown` trace step.
 
 **Errors:** `400 validation_error`, `400 invalid_json`, `401` token errors, `404` none.
 
@@ -192,7 +192,7 @@ Returns issuer, `jwks_uri`, token endpoint, algorithm metadata, and supported cl
 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
-| `GET` | `/api/auth/session` | None | Returns `{authenticated, user?, permissions?, csrf_token, workspace, demo_mode, demo_accounts}` and establishes a session CSRF token. |
+| `GET` | `/api/auth/session` | None | Returns `{authenticated, user?, permissions?, csrf_token, workspace, demo_mode, demo_accounts}` and establishes a session CSRF token. `workspace` is `{name, lockdown, lockdown_reason, lockdown_at}`. |
 | `POST` | `/api/auth/login` | Session + `X-CSRF-Token` | Body `{email, password}`. Rate-limited. Rotates the session and CSRF token. |
 | `POST` | `/api/auth/logout` | Session + CSRF | Clears the session and audits `user.logout`. |
 
@@ -204,7 +204,7 @@ Operator roles: `admin` (all), `approver` (read + approve/deny), `viewer` (read 
 | --- | --- | --- | --- |
 | `GET` | `/api/overview` | Any | Stats, 7-day decision series, pending approvals, recent events, guardrail hits, top agents, chain integrity. |
 | `GET` | `/api/meta` | Any | Teams, roles, agents summary, permission catalog, condition fields/operators, settings. |
-| `POST` | `/api/simulate` | Any | Body `{agent_id, action, resource?, context?}`. Returns `{simulated: true, decision, allowed, code, reason, trace, context, token_scopes, evaluated_at, agent}`. No side effects. |
+| `POST` | `/api/simulate` | Any | Body `{agent_id, action, resource?, context?}`. Returns `{simulated: true, decision, allowed, code, reason, trace, context, token_scopes, evaluated_at, agent}`. No side effects. During workspace lockdown it returns the same `workspace_locked_down` denial with a `workspace_lockdown` trace step. |
 
 ### Agents
 
@@ -263,16 +263,19 @@ Each approval includes `agent`, parsed `context`, `policy_ids`, timestamps, `dec
 
 | Method | Path | Role | Description |
 | --- | --- | --- | --- |
-| `GET` | `/api/settings` | Any | `{settings, system}` where `system` includes public URL, issuer, audience, JWKS, key ID, algorithm, version, demo mode, counts, endpoints, permission catalog. |
-| `PUT` | `/api/settings` | Admin | Update `workspace_name`, `approval_ttl_minutes`, `default_token_ttl_minutes`, `max_token_ttl_minutes` (1–1440). Default TTL cannot exceed max TTL. |
+| `GET` | `/api/settings` | Any | `{settings, system}`. `settings` includes `workspace_name`, approval/token TTLs, and lockdown fields `lockdown`, `lockdown_reason`, `lockdown_at`, `lockdown_by`. `system` includes public URL, issuer, audience, JWKS, key ID, algorithm, version, demo mode, counts, endpoints (including `/readyz`), permission catalog. |
+| `PUT` | `/api/settings` | Admin | Update `workspace_name`, `approval_ttl_minutes`, `default_token_ttl_minutes`, `max_token_ttl_minutes` (1–1440). Default TTL cannot exceed max TTL. Lockdown cannot be changed through this route. |
+| `POST` | `/api/settings/lockdown` | Admin | Body `{locked: boolean, reason?: string}`. Enabling requires a reason of at least 3 characters. While locked, token exchange/delegation return `423` and authorizations/simulations deny with `workspace_locked_down`. Transitions write `workspace.lockdown_enabled` / `workspace.lockdown_disabled` audit events; repeating the current state is a no-op. Returns `{settings, system}`. |
 | `POST` | `/api/teams` | Admin | Body `{name, description?}`. Returns `201 {team}`. Duplicate names → `409 team_name_conflict`. |
 
 ### Health and web console assets
 
-- `GET /healthz` → `{ "status": "ok", "service": "Comply", "version": "0.1.0", "time": "…" }`.
+- `GET /healthz` → `{ "status": "ok", "service": "Comply", "version": "0.2.0", "time": "…" }` (liveness/version).
+- `GET /readyz` → `200 {"status":"ready","checks":{"database":"ok","schema_version":"1","signing_key":"ok"}}` when ready; `503` with `"status":"not_ready"` if the database/schema or signing key is unavailable. `Cache-Control: no-store`.
 - `GET /manifest.webmanifest` → PWA manifest (`application/manifest+json`) referencing the Comply owl 192px, 512px, and maskable icons.
 - `GET /favicon.ico`, `GET /apple-touch-icon.png`, `GET /static/favicon.svg` → GreyNOC owl icon variants; `GET /static/owl-white.png` and `/static/owl-ink.png` serve the white and ink owl marks used by the console.
-- `GET /` and `GET /static/<path>` → console SPA and local assets (CSS, ES modules, bundled fonts, icons). Static assets use path-safe serving with conservative cache headers.
+- `GET /` and `GET /static/<path>` → console SPA and local assets (CSS, ES modules, bundled fonts, icons). Fonts, icons, and `owl-*` brand assets are cached for one day; other static assets are served with `no-cache`.
+- A machine-readable OpenAPI 3.1 description of the public and `/v1` agent API is available at [`docs/openapi.yaml`](openapi.yaml).
 
 ---
 
@@ -286,5 +289,7 @@ Each approval includes `agent`, parsed `context`, `policy_ids`, timestamps, `dec
 | 404 | `not_found`, `agent_not_found`, `policy_not_found`, `role_not_found`, `approval_not_found`, `unknown_request` | Resource missing or hidden by tenant boundary. |
 | 409 | `builtin_policy`, `builtin_role`, `role_in_use`, `approval_not_pending`, `agent_revoked`, `agent_already_suspended`, `agent_already_active`, `agent_already_revoked`, `*_conflict` | State conflict. |
 | 413 | `payload_too_large` | Body exceeds 1 MB. |
-| 429 | `rate_limited` | Too many failed operator logins. |
+| 423 | `workspace_locked_down` | Workspace emergency lockdown is active (token exchange/delegation paused). |
+| 429 | `rate_limited` | Too many failed operator logins, or an agent exceeded its authorization rate limit. |
 | 500 | `internal_error` | Unexpected server error (details are logged, not returned). |
+| 503 | `service_unavailable` | Readiness probe failed (database/schema/signing key), or the service is temporarily unavailable. |

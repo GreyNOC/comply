@@ -6,6 +6,7 @@ Comply authorizes every agent action against a deterministic, explainable policy
 
 For every `POST /v1/authorize` request:
 
+0. **Workspace lockdown** — if an administrator has engaged emergency lockdown, every request is denied with `workspace_locked_down` (with a `workspace_lockdown` trace step) before entitlements or approvals are considered. Token exchange and delegation return `423 workspace_locked_down` while locked.
 1. **Token scope** — the bearer token must include the requested action (wildcards allowed in scopes).
 2. **Agent status** — the agent must be `active`.
 3. **Rate limit** — the agent must be within its per-minute authorization budget.

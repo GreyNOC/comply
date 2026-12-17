@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import threading
 import time
 
@@ -341,3 +342,124 @@ def test_sdk_suspended_agent_raises_agent_inactive(app, live_server):
         read_ledger()
     assert "suspended" in str(exc.value).lower()
     assert len(executed) == 1  # second call never ran
+
+
+def test_sdk_async_tools_helpers_and_delegation(app, live_server):
+    admin, _ = admin_client(app)
+    finance = Comply(base_url=live_server, api_key=DEMO_AGENT_KEYS["agt_finance_ops"], purpose="async-sdk-test")
+    calls = []
+
+    @finance.tool("payments:charge", resource="payments/vendor/{vendor_id}")
+    async def charge(vendor_id: str, amount_usd: float):
+        await asyncio.sleep(0.01)
+        calls.append((vendor_id, amount_usd))
+        return {"ok": True, "amount_usd": amount_usd}
+
+    @finance.tool("data:export", resource="exports/async")
+    async def export_data():
+        calls.append(("should-not-run", 0))
+        return "exported"
+
+    async def run():
+        assert await charge("cloudsmith", 85) == {"ok": True, "amount_usd": 85}
+        with pytest.raises(ApprovalRequired) as approval:
+            await charge("northwind-cloud", 1250)
+        assert approval.value.approval_id.startswith("apr_")
+        with pytest.raises(PolicyDenied) as denied:
+            await export_data()
+        assert denied.value.code in ("token_scope", "policy_denied")
+
+        me = await finance.me_async()
+        assert me["agent"]["name"] == "Finance Ops"
+        decision = await finance.authorize_async("payments:read", "payments/ledger")
+        assert decision.allowed is True
+
+        research = Comply(base_url=live_server, api_key=DEMO_AGENT_KEYS["agt_research_scout"])
+        child = await research.delegate_async(["web:search"], ttl_seconds=120, purpose="async delegation")
+        assert child.agent_info["name"] == "Research Scout"
+        child_me = await child.me_async()
+        assert child_me["agent"]["name"] == "Research Scout"
+        assert child_me["token"]["delegation_chain"]
+        return child
+
+    child = asyncio.run(run())
+    assert calls == [("cloudsmith", 85)]
+
+    events = admin.get("/api/audit?agent_id=agt_finance_ops&limit=10").get_json()["events"]
+    assert any(event["event_type"] == "execution.completed" for event in events)
+
+    @child.tool("web:search", resource="web/search")
+    async def search(query: str):
+        return {"query": query}
+
+    assert asyncio.run(search("delegated async")) == {"query": "delegated async"}
+
+
+def test_sdk_async_approval_wait_with_async_callback(app, live_server):
+    admin, csrf = admin_client(app)
+    finance = Comply(base_url=live_server, api_key=DEMO_AGENT_KEYS["agt_finance_ops"], purpose="async-approval")
+    callback_events = []
+    executed = []
+    outcome = {}
+    context = {"amount_usd": 1350, "currency": "USD", "vendor": "AsyncWaitCo", "invoice_id": "INV-ASYNC-1"}
+
+    async def notify(error: ApprovalRequired):
+        await asyncio.sleep(0)
+        callback_events.append(error)
+
+    @finance.tool(
+        "payments:charge",
+        resource="payments/vendor/asyncwait",
+        context=context,
+        wait_for_approval=True,
+        approval_timeout=6,
+        poll_interval=0.05,
+        on_approval_required=notify,
+    )
+    async def charge(vendor_id: str, amount_usd: float):
+        await asyncio.sleep(0.01)
+        executed.append((vendor_id, amount_usd))
+        return {"status": "charged", "amount": amount_usd}
+
+    def run():
+        try:
+            outcome["result"] = asyncio.run(charge("asyncwait", 1350))
+        except BaseException as exc:  # noqa: BLE001
+            outcome["error"] = exc
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    deadline = time.time() + 5
+    while time.time() < deadline and not callback_events:
+        time.sleep(0.02)
+    assert len(callback_events) == 1
+    approval_error = callback_events[0]
+    assert isinstance(approval_error, ApprovalRequired)
+    assert approval_error.approval_id.startswith("apr_")
+    assert executed == []
+
+    approved = admin.post(
+        f"/api/approvals/{approval_error.approval_id}/approve",
+        json={"note": "Approved for async SDK test"},
+        headers=csrf,
+    )
+    assert approved.status_code == 200
+    thread.join(timeout=7)
+    assert not thread.is_alive()
+    assert "error" not in outcome, outcome.get("error")
+    assert outcome["result"] == {"status": "charged", "amount": 1350}
+    assert executed == [("asyncwait", 1350)]
+
+
+def test_sdk_async_fails_closed_when_control_plane_unreachable():
+    called = []
+    client = Comply(base_url="http://127.0.0.1:1", api_key="cmp_sk_offline_test_key", timeout=0.3)
+
+    @client.tool("payments:read")
+    async def read_ledger():
+        called.append(True)
+        return "ok"
+
+    with pytest.raises(ControlPlaneUnavailable):
+        asyncio.run(read_ledger())
+    assert called == []

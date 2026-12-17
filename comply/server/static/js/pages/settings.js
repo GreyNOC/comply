@@ -1,8 +1,8 @@
 // Workspace settings: defaults, teams, signing trust, and at-a-glance admin reference.
 
-import { api, canManage, loadMeta, state } from "../api.js";
+import { api, applyWorkspace, canManage, loadMeta, state } from "../api.js";
 import { icon } from "../icons.js";
-import { badge, errorState, esc, fmtNumber, loadingBlock, toast } from "../ui.js";
+import { badge, confirmDialog, errorState, esc, fmtNumber, loadingBlock, toast } from "../ui.js";
 
 export async function render(container, ctx) {
   container.innerHTML = `<div class="page">${loadingBlock("Loading settings…")}</div>`;
@@ -24,6 +24,8 @@ export async function render(container, ctx) {
   const manage = canManage();
   const teams = meta.teams || [];
   const counts = system.counts || {};
+  const lockdown = Boolean(settings.lockdown);
+  const workspaceName = settings.workspace_name || state.workspace.name || "this workspace";
 
   container.innerHTML = `
     <div class="page">
@@ -145,6 +147,45 @@ export async function render(container, ctx) {
         </div>
 
         <div class="settings-col">
+          <section class="card lockdown-card ${lockdown ? "lockdown-card-active" : ""}" id="lockdown-card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Emergency lockdown</h2>
+                <p class="card-sub">Pause token issuance and deny every agent authorization immediately. Operators keep console and audit access.</p>
+              </div>
+              ${lockdown ? badge("Lockdown active", "deny", { iconName: "lock" }) : badge("Operational", "allow", { iconName: "shieldCheck" })}
+            </div>
+            ${
+              lockdown
+                ? `<div class="notice notice-danger lockdown-status" role="status">
+                     <span class="notice-icon">${icon("alertTriangle", 15)}</span>
+                     <div>
+                       <strong>Agent traffic is paused.</strong>
+                       <div>${esc(settings.lockdown_reason || "Emergency lockdown is active.")}</div>
+                       <div class="lockdown-meta">Engaged${settings.lockdown_by ? ` by ${esc(settings.lockdown_by)}` : ""}${settings.lockdown_at ? ` · ${esc(settings.lockdown_at)}` : ""}</div>
+                     </div>
+                   </div>`
+                : `<p class="lockdown-copy">Use this during an incident to stop all agent execution at once. Existing tokens remain signed, but every <code class="inline-code">/v1/authorize</code> request is denied with <code class="inline-code">workspace_locked_down</code> until you lift the lockdown.</p>`
+            }
+            ${
+              manage
+                ? `<form id="lockdown-form" autocomplete="off" novalidate>
+                     <div class="form-error" id="lockdown-error" role="alert"></div>
+                     <div class="field">
+                       <label for="lockdown-reason">${lockdown ? "Unlock note (optional)" : 'Reason <span class="req">*</span>'}</label>
+                       <input class="input" id="lockdown-reason" type="text" maxlength="240" placeholder="${lockdown ? "e.g. incident resolved" : "e.g. suspicious agent behavior"}">
+                     </div>
+                     <div class="settings-form-actions">
+                       <span class="foot-note">${lockdown ? "Agent token issuance and authorization resume immediately after unlocking." : "Agents and SDKs fail closed immediately."}</span>
+                       <button class="btn ${lockdown ? "btn-primary" : "btn-danger"}" type="submit" id="lockdown-submit">
+                         ${icon(lockdown ? "unlock" : "lock", 14)}<span>${lockdown ? "Lift lockdown" : "Engage lockdown"}</span>
+                       </button>
+                     </div>
+                   </form>`
+                : `<div class="readonly-note">${icon("lock", 14)} <span>Only workspace administrators can change lockdown state.</span></div>`
+            }
+          </section>
+
           <section class="card">
             <div class="card-head">
               <div>
@@ -196,7 +237,7 @@ export async function render(container, ctx) {
                 <span class="kv-label">Reset demo</span>
                 <span class="kv-value copy-value"><code class="mono" style="font-size:11px;">comply reset --demo --yes</code><button class="copy-mini" type="button" data-copy="comply reset --demo --yes" data-copy-message="Command copied" aria-label="Copy reset command">${icon("copy", 12)}</button></span>
               </div>
-              <div class="kv-row"><span class="kv-label">Control plane</span><span class="kv-value mono">Comply v${esc(system.version || "0.1.0")}</span></div>
+              <div class="kv-row"><span class="kv-label">Control plane</span><span class="kv-value mono">Comply v${esc(system.version || "0.2.0")}</span></div>
             </div>
           </section>
         </div>
@@ -287,6 +328,61 @@ export async function render(container, ctx) {
       teamError.classList.add("show");
       addBtn.disabled = false;
       addBtn.innerHTML = `${icon("plus", 14)}<span>Add team</span>`;
+    }
+  });
+
+  const lockdownForm = container.querySelector("#lockdown-form");
+  lockdownForm?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!manage) return;
+    const errorBox = container.querySelector("#lockdown-error");
+    const reasonInput = container.querySelector("#lockdown-reason");
+    const submitBtn = container.querySelector("#lockdown-submit");
+    const reason = reasonInput.value.trim();
+    const showLockError = (message) => {
+      errorBox.innerHTML = `${icon("alertCircle", 15)}<span>${esc(message)}</span>`;
+      errorBox.classList.add("show");
+    };
+    errorBox.classList.remove("show");
+    if (!lockdown && reason.length < 3) {
+      showLockError("Enter a reason of at least 3 characters to engage lockdown.");
+      reasonInput.focus();
+      return;
+    }
+    if (!lockdown) {
+      const ok = await confirmDialog({
+        title: "Engage emergency lockdown?",
+        message: `This immediately pauses token issuance and denies all agent authorizations in ${workspaceName}. Reason: ${reason}`,
+        confirmLabel: "Engage lockdown",
+        danger: true,
+        requireText: "LOCKDOWN",
+      });
+      if (!ok) return;
+    } else {
+      const ok = await confirmDialog({
+        title: "Lift workspace lockdown?",
+        message: `Agent token issuance and authorization will resume immediately in ${workspaceName}.`,
+        confirmLabel: "Lift lockdown",
+      });
+      if (!ok) return;
+    }
+    submitBtn.disabled = true;
+    try {
+      const data = await api("/api/settings/lockdown", {
+        method: "POST",
+        body: { locked: !lockdown, reason },
+      });
+      applyWorkspace({
+        name: data.settings.workspace_name,
+        lockdown: data.settings.lockdown,
+        lockdown_reason: data.settings.lockdown_reason,
+        lockdown_at: data.settings.lockdown_at,
+      });
+      toast(lockdown ? "Workspace lockdown lifted" : "Workspace lockdown engaged", lockdown ? "success" : "info");
+      ctx.reload();
+    } catch (error) {
+      showLockError(error.message || "Could not update lockdown state.");
+      submitBtn.disabled = false;
     }
   });
 }

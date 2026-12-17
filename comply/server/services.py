@@ -206,6 +206,20 @@ def load_settings(conn: sqlite3.Connection) -> dict[str, Any]:
         "approval_ttl_minutes": int(get_setting(conn, "approval_ttl_minutes", "15") or 15),
         "default_token_ttl_minutes": int(get_setting(conn, "default_token_ttl_minutes", "15") or 15),
         "max_token_ttl_minutes": int(get_setting(conn, "max_token_ttl_minutes", "60") or 60),
+        "lockdown": get_setting(conn, "lockdown", "0") == "1",
+        "lockdown_reason": get_setting(conn, "lockdown_reason", "") or "",
+        "lockdown_at": get_setting(conn, "lockdown_at", "") or "",
+        "lockdown_by": get_setting(conn, "lockdown_by", "") or "",
+    }
+
+
+def workspace_public(settings: dict[str, Any]) -> dict[str, Any]:
+    """Public workspace status included in session and login payloads."""
+    return {
+        "name": settings["workspace_name"],
+        "lockdown": bool(settings.get("lockdown")),
+        "lockdown_reason": settings.get("lockdown_reason") or "",
+        "lockdown_at": settings.get("lockdown_at") or "",
     }
 
 
@@ -1271,6 +1285,66 @@ def update_settings(conn: sqlite3.Connection, payload: dict[str, Any], actor: di
     return load_settings(conn)
 
 
+def set_workspace_lockdown(conn: sqlite3.Connection, payload: dict[str, Any], actor: dict[str, Any]) -> dict[str, Any]:
+    """Engage or lift the workspace-wide emergency lockdown.
+
+    While locked, token issuance and delegation return 423 and every
+    authorization request is denied with ``workspace_locked_down``. Operators
+    can still sign in, review the audit trail, and lift the lockdown.
+    """
+    payload = require_dict(payload)
+    unknown = sorted(set(payload) - {"locked", "reason"})
+    if unknown:
+        raise ApiError(f"Unknown field(s): {', '.join(unknown)}", status=400, code="validation_error")
+    locked = payload.get("locked")
+    if not isinstance(locked, bool):
+        raise ApiError("locked must be a boolean", status=400, code="validation_error")
+    try:
+        reason = clean_text(payload.get("reason"), field="reason", max_len=240, required=False) or ""
+    except ValueError as exc:
+        raise _validation_error(exc) from None
+    current = load_settings(conn)
+    if locked and len(reason) < 3:
+        raise ApiError(
+            "A reason of at least 3 characters is required to enable emergency lockdown",
+            status=400,
+            code="validation_error",
+        )
+    if bool(current.get("lockdown")) == locked:
+        return current
+    now = now_iso()
+    actor_name = (actor or {}).get("name") or (actor or {}).get("email") or "operator"
+    set_setting(conn, "lockdown", "1" if locked else "0")
+    set_setting(conn, "lockdown_reason", reason if locked else "")
+    set_setting(conn, "lockdown_at", now if locked else "")
+    set_setting(conn, "lockdown_by", actor_name if locked else "")
+    if locked:
+        event_type = "workspace.lockdown_enabled"
+        decision = "locked"
+        audit_reason = f"Emergency workspace lockdown enabled: {reason}"
+    else:
+        event_type = "workspace.lockdown_disabled"
+        decision = "unlocked"
+        audit_reason = "Emergency workspace lockdown lifted; agent traffic resumed"
+        if reason:
+            audit_reason += f" ({reason})"
+    _human_audit(
+        conn,
+        actor,
+        event_type=event_type,
+        action="workspace:lockdown",
+        resource="workspace",
+        decision=decision,
+        reason=audit_reason,
+        context={
+            "locked": locked,
+            "reason": reason,
+            "previous_reason": current.get("lockdown_reason") or "",
+        },
+    )
+    return load_settings(conn)
+
+
 def create_user(
     conn: sqlite3.Connection,
     *,
@@ -1379,6 +1453,19 @@ def issue_token_response(
     max_parent_remaining: int | None = None,
     actor_override: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    if settings.get("lockdown"):
+        reason = (settings.get("lockdown_reason") or "").strip()
+        message = (
+            f"Workspace is in emergency lockdown: {reason}. Token issuance is paused."
+            if reason
+            else "Workspace is in emergency lockdown. Token issuance is paused."
+        )
+        raise ApiError(
+            message,
+            status=423,
+            code="workspace_locked_down",
+            extra={"lockdown_reason": reason},
+        )
     global_max = int(settings["max_token_ttl_minutes"]) * 60
     cap = min(int(agent["max_token_ttl_seconds"]), global_max)
     if max_parent_remaining is not None:

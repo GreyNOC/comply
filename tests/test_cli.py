@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import io
+import json
 import os
 import socket
 import sqlite3
 import stat
 import subprocess
 import sys
+import tarfile
 import time
 import urllib.error
 import urllib.request
@@ -64,7 +67,7 @@ def wait_health(url: str, proc: subprocess.Popen, timeout: float = 15) -> dict:
 def test_version():
     result = run_cli("--version")
     assert result.returncode == 0
-    assert result.stdout.strip().startswith("comply 0.1.0")
+    assert result.stdout.strip().startswith("comply 0.2.0")
 
 
 def test_init_creates_clean_workspace_and_materializes_keys(tmp_path):
@@ -299,3 +302,121 @@ def test_cli_serve_and_demo_end_to_end(tmp_path):
     assert "demo workspace" in doctor.stdout
     # Demo calls created audit events and pending approvals; the chain must still be intact.
     assert "audit hash chain intact" in doctor.stdout
+
+
+def _demo_data_dir(tmp_path: Path, name: str = "src") -> Path:
+    data_dir = tmp_path / name
+    result = run_cli("reset", "--demo", "--yes", "--data-dir", str(data_dir))
+    assert result.returncode == 0, result.stdout + result.stderr
+    return data_dir
+
+
+def test_backup_and_restore_roundtrip(tmp_path):
+    src = _demo_data_dir(tmp_path)
+    archive = tmp_path / "comply-backup.tar.gz"
+
+    backup = run_cli("backup", "--data-dir", str(src), "--out", str(archive))
+    assert backup.returncode == 0, backup.stdout + backup.stderr
+    assert "Backup created" in backup.stdout
+    assert "intact" in backup.stdout
+    assert archive.is_file()
+    assert stat.S_IMODE(archive.stat().st_mode) == 0o600
+
+    with tarfile.open(archive, "r:gz") as tf:
+        members = {member.name: member for member in tf.getmembers()}
+        assert set(members) == {"comply.db", "signing_key.pem", "session_secret.key", "backup-manifest.json"}
+        assert members["comply.db"].mode == 0o600
+        assert members["signing_key.pem"].mode == 0o600
+        assert members["session_secret.key"].mode == 0o600
+        manifest = json.loads(tf.extractfile("backup-manifest.json").read().decode("utf-8"))
+        assert manifest["format"] == "comply-backup"
+        assert manifest["format_version"] == 1
+        assert manifest["workspace_name"] == "Northstar Labs"
+        assert manifest["audit_chain"]["valid"] is True
+        assert manifest["counts"]["users"] == 3
+        assert manifest["counts"]["agents"] == 9
+        assert manifest["counts"]["policies"] == 8
+
+    # Existing output paths are never overwritten.
+    duplicate = run_cli("backup", "--data-dir", str(src), "--out", str(archive))
+    assert duplicate.returncode == 1
+    assert "already exists" in duplicate.stdout
+
+    # Restore refuses to run without --yes in a non-interactive shell.
+    dst = tmp_path / "dst"
+    no_yes = run_cli("restore", "--from", str(archive), "--data-dir", str(dst))
+    assert no_yes.returncode == 2
+    assert "without --yes" in no_yes.stderr
+    assert not (dst / "comply.db").exists()
+
+    restored = run_cli("restore", "--from", str(archive), "--data-dir", str(dst), "--yes")
+    assert restored.returncode == 0, restored.stdout + restored.stderr
+    assert "Backup restored" in restored.stdout
+    assert "intact" in restored.stdout
+    for filename in ("comply.db", "signing_key.pem", "session_secret.key"):
+        assert (dst / filename).is_file()
+        assert stat.S_IMODE((dst / filename).stat().st_mode) == 0o600
+
+    conn = sqlite3.connect(dst / "comply.db")
+    try:
+        assert conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 3
+        assert conn.execute("SELECT COUNT(*) FROM agents").fetchone()[0] == 9
+        assert conn.execute("SELECT COUNT(*) FROM policies").fetchone()[0] == 8
+    finally:
+        conn.close()
+
+    doctor = run_cli("doctor", "--data-dir", str(dst))
+    assert doctor.returncode == 0, doctor.stdout + doctor.stderr
+    assert "audit hash chain intact" in doctor.stdout
+
+    # Existing targets require --force.
+    again = run_cli("restore", "--from", str(archive), "--data-dir", str(dst), "--yes")
+    assert again.returncode == 1
+    assert "already contains" in again.stdout
+    forced = run_cli("restore", "--from", str(archive), "--data-dir", str(dst), "--yes", "--force")
+    assert forced.returncode == 0, forced.stdout + forced.stderr
+
+    missing = run_cli("backup", "--data-dir", str(tmp_path / "missing"), "--out", str(tmp_path / "x.tar.gz"))
+    assert missing.returncode == 1
+    assert "not found" in missing.stdout
+
+
+def test_restore_rejects_unsafe_and_tampered_archives(tmp_path):
+    src = _demo_data_dir(tmp_path, "src2")
+    archive = tmp_path / "good.tar.gz"
+    assert run_cli("backup", "--data-dir", str(src), "--out", str(archive)).returncode == 0
+
+    # Path traversal / unexpected entries are rejected without touching the filesystem.
+    evil = tmp_path / "evil.tar.gz"
+    with tarfile.open(evil, "w:gz") as tf:
+        for name, payload in (
+            ("../escape.txt", b"escape"),
+            ("comply.db", b"not a database"),
+            ("backup-manifest.json", b"{}"),
+        ):
+            info = tarfile.TarInfo(name)
+            info.size = len(payload)
+            tf.addfile(info, io.BytesIO(payload))
+    evil_target = tmp_path / "evil-target"
+    rejected = run_cli("restore", "--from", str(evil), "--data-dir", str(evil_target), "--yes")
+    assert rejected.returncode == 1
+    assert "unsafe or unexpected" in rejected.stdout
+    assert not (tmp_path / "escape.txt").exists()
+    assert not (evil_target / "comply.db").exists()
+
+    # Tampering with the manifest's audit-chain proof is caught before writing targets.
+    tampered = tmp_path / "tampered.tar.gz"
+    with tarfile.open(archive, "r:gz") as src_tf, tarfile.open(tampered, "w:gz") as out_tf:
+        for member in src_tf.getmembers():
+            data = src_tf.extractfile(member).read()
+            if member.name == "backup-manifest.json":
+                manifest = json.loads(data.decode("utf-8"))
+                manifest["audit_chain"]["head"] = "0" * 64
+                data = json.dumps(manifest).encode("utf-8")
+                member.size = len(data)
+            out_tf.addfile(member, io.BytesIO(data))
+    tampered_target = tmp_path / "tampered-target"
+    caught = run_cli("restore", "--from", str(tampered), "--data-dir", str(tampered_target), "--yes")
+    assert caught.returncode == 1
+    assert "audit-chain proof" in caught.stdout
+    assert not (tampered_target / "comply.db").exists()

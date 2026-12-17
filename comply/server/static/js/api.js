@@ -3,7 +3,7 @@
 export const state = {
   user: null,
   csrf: null,
-  workspace: { name: "Comply" },
+  workspace: { name: "Comply", lockdown: false, lockdown_reason: "", lockdown_at: "" },
   permissions: { role: "", manage: false, approve: false },
   demoMode: false,
   demoAccounts: [],
@@ -116,12 +116,26 @@ export async function loadMeta(force = false) {
   return state.meta;
 }
 
+export function applyWorkspace(workspace) {
+  if (!workspace) return;
+  state.workspace = { ...state.workspace, ...workspace };
+  window.dispatchEvent(new CustomEvent("comply:workspace-updated"));
+}
+
 export async function refreshCounts({ refreshMeta = false } = {}) {
   try {
     const data = await api("/api/approvals?status=pending");
     state.pendingCount = (data.approvals || []).length;
   } catch {
     // Badge refresh is best-effort; the page itself reports real errors.
+  }
+  if (state.user) {
+    try {
+      const session = await api("/api/auth/session");
+      if (session?.workspace) state.workspace = { ...state.workspace, ...session.workspace };
+    } catch {
+      // Workspace refresh is best-effort; mutations still enforce state server-side.
+    }
   }
   if (refreshMeta) {
     try {

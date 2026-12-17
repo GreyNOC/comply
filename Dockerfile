@@ -22,7 +22,7 @@ VOLUME ["/var/lib/comply"]
 EXPOSE 8420
 
 HEALTHCHECK --interval=30s --timeout=4s --start-period=8s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8420/healthz', timeout=3)"
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8420/readyz', timeout=3)"
 
 # One worker is intentional: SQLite, login throttling, and rate-limit state are node-local.
 # Threads provide concurrency inside the single worker.

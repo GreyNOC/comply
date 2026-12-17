@@ -154,6 +154,10 @@ DEFAULT_SETTINGS = {
     "approval_ttl_minutes": "15",
     "default_token_ttl_minutes": "15",
     "max_token_ttl_minutes": "60",
+    "lockdown": "0",
+    "lockdown_reason": "",
+    "lockdown_at": "",
+    "lockdown_by": "",
 }
 
 

@@ -183,6 +183,43 @@ def read_crm(account: str):
 
 `comply.me()` returns the authenticated identity, current token claims, and entitlements (useful for startup diagnostics).
 
+### Async agents
+
+The same `Comply` client supports `asyncio` without additional dependencies:
+
+```python
+import asyncio
+from comply import Comply
+
+comply = Comply.from_env()
+
+async def notify(error):
+    await post_to_slack(error.approval_url)
+
+@comply.tool(
+    "payments:charge",
+    resource="payments/vendor/{vendor_id}",
+    wait_for_approval=True,
+    on_approval_required=notify,
+)
+async def charge_vendor(vendor_id: str, amount_usd: float):
+    return await gateway.charge(vendor_id, amount_usd)
+
+async def main():
+    identity = (await comply.me_async())["agent"]
+    decision = await comply.authorize_async("payments:read", "payments/ledger")
+    if decision.allowed:
+        await charge_vendor("northwind-cloud", 1250)
+```
+
+- Decorating an `async def` function returns an async guard. Authorization, approval polling, the tool body, and execution reporting all run without blocking the event loop; synchronous `on_approval_required` callbacks and async callbacks are both supported.
+- Async helpers: `authorize_async`, `get_approval_async`, `wait_for_approval_async`, `delegate_async`, and `me_async`. Synchronous methods (`authorize`, `wait_for_approval`, `delegate`, `me`) remain available.
+- HTTP calls run in worker threads via `asyncio.to_thread`; approval polling uses `asyncio.sleep`.
+- If the control plane is unreachable, async tools raise `ControlPlaneUnavailable` and never execute the body (fail closed).
+- During workspace lockdown, token exchange/delegation raises `ComplyRequestError` with `code == "workspace_locked_down"` and status `423`; authorization returns a deny decision with the same code (guarded tools raise `PolicyDenied`).
+
+See [`examples/async_agent.py`](../examples/async_agent.py) for a complete runnable example.
+
 ## 3. Raw HTTP flow
 
 Any language or runtime can integrate with six JSON endpoints.

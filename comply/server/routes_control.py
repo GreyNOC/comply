@@ -49,10 +49,12 @@ from .services import (
     rotate_agent_key,
     serialize_user,
     set_agent_status,
+    set_workspace_lockdown,
     update_agent,
     update_policy,
     update_role,
     update_settings,
+    workspace_public,
 )
 from .util import now_iso
 
@@ -188,7 +190,7 @@ def auth_session():
             "authenticated": bool(user),
             "user": serialize_user(user) if user else None,
             "csrf_token": csrf,
-            "workspace": {"name": settings["workspace_name"]},
+            "workspace": workspace_public(settings),
             "permissions": _permissions(user["role"]) if user else None,
             "demo_mode": demo,
             "demo_accounts": demo_accounts_public() if demo else [],
@@ -237,7 +239,7 @@ def auth_login():
             reason=f"{user['name']} signed in to the control plane",
             context={"email": user["email"], "role": user["role"]},
         )
-        workspace_name = load_settings(conn)["workspace_name"]
+        workspace = workspace_public(load_settings(conn))
 
     session.clear()
     session["user_id"] = updated["id"]
@@ -247,7 +249,7 @@ def auth_login():
         {
             "user": serialize_user(updated),
             "csrf_token": session["csrf"],
-            "workspace": {"name": workspace_name},
+            "workspace": workspace,
             "permissions": _permissions(updated["role"]),
         }
     )
@@ -655,6 +657,7 @@ def _settings_response(conn) -> dict[str, Any]:
             "me": f"{base}/v1/me",
             "jwks": f"{base}/.well-known/jwks.json",
             "discovery": f"{base}/.well-known/openid-configuration",
+            "readyz": f"{base}/readyz",
         },
         "permission_catalog": PERMISSION_CATALOG,
     }
@@ -675,6 +678,16 @@ def settings_update():
     body = _json_body(required=True)
     with _db().tx() as conn:
         update_settings(conn, body, g.user)
+        data = _settings_response(conn)
+    return jsonify(data)
+
+
+@control_bp.post("/settings/lockdown")
+@control_api(roles=("admin",))
+def settings_lockdown():
+    body = _json_body(required=True)
+    with _db().tx() as conn:
+        set_workspace_lockdown(conn, body, g.user)
         data = _settings_response(conn)
     return jsonify(data)
 

@@ -2,6 +2,43 @@
 
 All notable changes to Comply are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-17
+
+Operational hardening release: emergency lockdown, validated backups/restores, async SDK support, readiness probes, stricter browser security headers, and a fuller documentation set.
+
+### Added
+
+- **Emergency workspace lockdown** — admin-only card in Settings with typed confirmation, persistent console banner, and login-page notice; `POST /api/settings/lockdown` API. While active, token exchange and delegation return `423 workspace_locked_down` (`lockdown_reason` included), every authorization and simulation denies with code `workspace_locked_down` and a leading `workspace_lockdown` trace step, and operators keep login, audit review, and unlock access. Transitions write `workspace.lockdown_enabled` / `workspace.lockdown_disabled` audit events and are idempotent when repeated.
+- **Validated backup and restore** — `comply backup` uses the SQLite backup API for a consistent WAL-safe snapshot, verifies integrity and the audit chain, writes a manifest with SHA-256 checksums, counts, schema version, and chain proof, and emits a `0600` `.tar.gz` (refusing overwrite). `comply restore` enforces an archive member allow-list (rejecting traversal, links, duplicates, and oversized entries), checks checksums, SQLite integrity, operator presence, and the manifest's audit-chain proof before writing `0600` files in a `0700` directory; requires `--yes` non-interactively and `--force` over existing data.
+- **Async Python SDK** — `@comply.tool` supports `async def` tools; added `authorize_async`, `get_approval_async`, `wait_for_approval_async`, `delegate_async`, and `me_async`. Sync or async `on_approval_required` callbacks work; blocking HTTP calls run via `asyncio.to_thread` and polling uses `asyncio.sleep`. Fail-closed behavior is preserved. Added [`examples/async_agent.py`](examples/async_agent.py).
+- **Readiness probe** — `GET /readyz` verifies database access, schema version, and signing-key presence (`200 ready` / `503 not_ready`, `Cache-Control: no-store`); Docker healthcheck now uses `/readyz`.
+- **Hardened browser headers** — CSP now includes `object-src 'none'`, `manifest-src 'self'`, and `worker-src 'self'`; added `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`, `X-Permitted-Cross-Domain-Policies: none`, broader `Permissions-Policy`; secure-cookie mode adds `Strict-Transport-Security` and CSP `upgrade-insecure-requests`.
+- **Documentation set** — new [operations runbook](docs/operations.md), [branding guide](docs/branding.md), [release process](docs/releasing.md), [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md), machine-readable [OpenAPI 3.1 spec](docs/openapi.yaml), async integration docs, and lockdown screenshot; README, API reference, policies, architecture, and security docs updated.
+- **Release/developer tooling** — 512px and ICO owl brand assets under `assets/`; Makefile targets for `lint`, `doctor`, `backup`, and `restore`; `pyflakes` in dev dependencies and CI lint step; async example and expanded test coverage.
+
+### Changed
+
+- `comply doctor` now reports the database schema version and whether workspace lockdown is active; `comply reset --demo` materializes signing and session keys immediately so backups and doctor checks work before the next `serve`.
+- Login-page lockdown notice now formats the lockdown reason as a sentence with terminal punctuation.
+- Version bumped to `0.2.0` across package metadata, CLI, SDK User-Agent, console UI, and API examples.
+
+### Security
+
+- Emergency lockdown provides an immediate workspace-wide kill switch for agent traffic without locking operators out of audit or recovery.
+- Backup archives are validated for member safety, integrity, and audit-chain consistency before restore, and secrets remain `0600` inside a `0700` directory.
+- Added COOP/CORP, HSTS in secure mode, stricter CSP directives, and `X-Permitted-Cross-Domain-Policies: none`.
+
+### Verification
+
+- Automated suite: **120 tests pass** from the repository and from the extracted source distribution (policy engine, credentials/JWKS, authorization/approvals/delegation, lockdown, readiness/headers, audit tampering, control-plane RBAC/CSRF, sync + async SDK, CLI, backup/restore round-trip, unsafe/tampered archive rejection).
+- Static checks clean: `pyflakes` (4.0.3/4.1.0), `compileall`, Node ES-module syntax checks for every console script, relative Markdown link check, and OpenAPI 3.1 validation with `openapi-spec-validator`.
+- Live browser QA: **31/31 checks passed** with zero console errors, page errors, failed requests, or 5xx responses — login version/owl assets, all console routes, readyz/headers, simulator approval result, full lockdown cycle (validation, typed confirm, banner, `423` token exchange, locked login notice, unlock recovery), viewer RBAC form/API denial, approval consumption via UI, and chain verification. A separate mobile audit across 9 routes passed **9/9** at 390px with no horizontal overflow.
+- Security scans: `gitleaks` no leaks (`.gitleaks.toml`), Semgrep `p/python` clean, and `pip-audit --strict` against the clean wheel environment reports no known vulnerabilities.
+- Packaging: wheel and sdist build cleanly and pass `twine check`; clean-venv wheel smoke validates `comply --version` (0.2.0), `comply init`, `comply doctor`, `/readyz`, manifest, favicon, and both owl marks; CycloneDX 1.6 SBOM generated for the 11 runtime components.
+- Container: image builds and runs under gunicorn 27.0.1 (1 worker, 16 threads) as non-root `comply` (uid 10001); clean-init volume, `/readyz`, hardened headers, manifest, and owl assets verified.
+- Operations: live WAL-safe backup while serving (277 events, mode `0600`) restores into a clean directory with matching audit-chain proof; `comply doctor` reports schema version, active lockdown warning (`[WARN] workspace lockdown is ACTIVE`), and unlocked state.
+- Published release assets, SBOM, and `SHA256SUMS.txt` verified after upload (see GitHub release `v0.2.0`).
+
 ## [0.1.0] - 2026-12-17
 
 Initial public release of Comply — identity and access management for AI agents.
@@ -50,4 +87,5 @@ Initial public release of Comply — identity and access management for AI agent
 
 - Comply `0.1.0` is a single-node, SQLite-backed control plane with local operator accounts. See [docs/security.md](docs/security.md) for the threat model, production checklist, and known limitations.
 
+[0.2.0]: https://github.com/GreyNOC/comply/releases/tag/v0.2.0
 [0.1.0]: https://github.com/GreyNOC/comply/releases/tag/v0.1.0

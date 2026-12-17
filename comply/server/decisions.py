@@ -223,6 +223,54 @@ def authorize_agent(
     code = result["code"]
     reason = result["reason"]
 
+    # Workspace-wide emergency lockdown overrides every policy outcome.
+    if settings.get("lockdown"):
+        lock_reason = (settings.get("lockdown_reason") or "").strip() or "engaged by an administrator"
+        reason = f"Workspace is in emergency lockdown: {lock_reason}."
+        decision, allowed = "deny", False
+        code = "workspace_locked_down"
+        trace["steps"].insert(
+            0,
+            {
+                "step": "workspace_lockdown",
+                "label": "Workspace lockdown",
+                "status": "fail",
+                "detail": reason,
+                "locked_at": settings.get("lockdown_at") or "",
+                "locked_by": settings.get("lockdown_by") or "",
+            },
+        )
+        set_trace_step(
+            trace,
+            "approval",
+            status="not_required",
+            detail="Skipped because workspace lockdown is active.",
+        )
+        set_trace_step(trace, "decision", status="deny", detail=reason)
+        _log_agent_decision(
+            conn,
+            agent,
+            action=action,
+            resource=resource,
+            decision="deny",
+            reason=reason,
+            context=context,
+            trace=trace,
+            request_id=request_id,
+        )
+        conn.execute("UPDATE agents SET last_seen_at = ? WHERE id = ?", (iso(now), agent["id"]))
+        return _decision_response(
+            action=action,
+            resource=resource,
+            request_id=request_id,
+            decision="deny",
+            allowed=False,
+            code="workspace_locked_down",
+            reason=reason,
+            trace=trace,
+            extra={"lockdown_reason": settings.get("lockdown_reason") or ""},
+        )
+
     # Per-agent rate limit (sliding one-minute window over authorization attempts).
     cutoff = iso(now - timedelta(seconds=60))
     recent_count = int(
@@ -492,12 +540,42 @@ def simulate_decision(conn: sqlite3.Connection, payload: Any) -> dict[str, Any]:
     client_context = _parse_client_context(payload.get("context"))
     roles_map = load_roles_map(conn)
     policies = load_policies(conn)
+    settings = load_settings(conn)
     now = utcnow()
     context = build_context(agent, client_context, team_name=agent.get("team_name"), now=now, source="simulator")
     scopes = potential_scopes(agent, roles_map, policies)
     result = evaluate_access(agent, roles_map, policies, scopes, action, resource, context)
     trace = result["trace"]
     trace["simulation"] = True
+    if settings.get("lockdown"):
+        lock_reason = (settings.get("lockdown_reason") or "").strip() or "engaged by an administrator"
+        reason = f"Workspace is in emergency lockdown: {lock_reason}."
+        trace["steps"].insert(
+            0,
+            {
+                "step": "workspace_lockdown",
+                "label": "Workspace lockdown",
+                "status": "fail",
+                "detail": reason,
+                "locked_at": settings.get("lockdown_at") or "",
+                "locked_by": settings.get("lockdown_by") or "",
+            },
+        )
+        set_trace_step(
+            trace,
+            "approval",
+            status="not_required",
+            detail="Skipped because workspace lockdown is active.",
+        )
+        set_trace_step(trace, "decision", status="deny", detail=reason)
+        result = {
+            **result,
+            "decision": "deny",
+            "allowed": False,
+            "code": "workspace_locked_down",
+            "reason": reason,
+            "trace": trace,
+        }
     return {
         "simulated": True,
         "agent": {

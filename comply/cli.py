@@ -4,9 +4,16 @@ from __future__ import annotations
 
 import argparse
 import getpass
+import hashlib
+import json
 import os
+import shutil
+import sqlite3
 import sys
-from pathlib import Path
+import tarfile
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from . import __version__
@@ -146,6 +153,20 @@ def _build_parser() -> argparse.ArgumentParser:
     reset.add_argument("--demo", action="store_true", help="Recreate the Northstar Labs demo workspace")
     reset.add_argument("--yes", action="store_true", help="Skip the confirmation prompt")
     reset.set_defaults(func=cmd_reset)
+
+    # backup
+    backup = sub.add_parser("backup", help="Create a portable backup archive of the database and keys")
+    _add_data_args(backup)
+    backup.add_argument("--out", "-o", default=None, help="Output archive path (default: comply-backup-<UTC>.tar.gz)")
+    backup.set_defaults(func=cmd_backup)
+
+    # restore
+    restore = sub.add_parser("restore", help="Restore a backup archive into a data directory")
+    _add_data_args(restore)
+    restore.add_argument("--from", dest="source", required=True, help="Backup archive (.tar.gz) to restore")
+    restore.add_argument("--yes", action="store_true", help="Skip the confirmation prompt (required non-interactively)")
+    restore.add_argument("--force", action="store_true", help="Overwrite existing Comply data in the target dir")
+    restore.set_defaults(func=cmd_restore)
 
     # doctor
     doctor = sub.add_parser("doctor", help="Check database, users, signing key, and audit-chain integrity")
@@ -341,6 +362,7 @@ def cmd_init(args: argparse.Namespace) -> int:
 
 def cmd_reset(args: argparse.Namespace) -> int:
     from .server.db import Database
+    from .server.security import KeyManager, load_or_create_session_secret
     from .server.seed import seed_demo
 
     if not args.demo:
@@ -363,9 +385,310 @@ def cmd_reset(args: argparse.Namespace) -> int:
     db.remove_files()
     db.initialize()
     seed_demo(db)
+    # Materialize keys immediately so backup/doctor work even before the next serve.
+    public_url = os.environ.get("COMPLY_PUBLIC_URL") or "http://localhost:8420"
+    KeyManager(data_dir, issuer=public_url)
+    load_or_create_session_secret(data_dir)
     print(_green("Demo workspace reset complete."))
     print(f"  Database: {db_path}")
     print("  Start with `comply serve` (or restart your running server).")
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# backup / restore
+# ---------------------------------------------------------------------------
+
+BACKUP_FORMAT = "comply-backup"
+BACKUP_FORMAT_VERSION = 1
+_BACKUP_ENTRIES = ("comply.db", "signing_key.pem", "session_secret.key", "backup-manifest.json")
+_BACKUP_COUNT_TABLES = ("users", "teams", "agents", "policies", "roles", "approvals", "audit_events")
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _db_counts(conn: sqlite3.Connection) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for table in _BACKUP_COUNT_TABLES:
+        counts[table] = int(conn.execute(f"SELECT COUNT(*) AS c FROM {table}").fetchone()[0])
+    return counts
+
+
+def _tar_add_file(tf: tarfile.TarFile, path: Path, arcname: str, mode: int) -> None:
+    info = tf.gettarinfo(str(path), arcname=arcname)
+    info.mode = mode
+    info.uid = 0
+    info.gid = 0
+    info.uname = ""
+    info.gname = ""
+    with open(path, "rb") as fh:
+        tf.addfile(info, fh)
+
+
+def cmd_backup(args: argparse.Namespace) -> int:
+    from .server.audit import verify_chain
+    from .server.util import now_iso
+
+    data_dir, db_path = _resolve_paths(args)
+    if not db_path.is_file():
+        print(_red("[FAIL]") + " database file not found. Run `comply init` or `comply serve` first.")
+        return 1
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    out_path = Path(args.out).expanduser().resolve() if args.out else (Path.cwd() / f"comply-backup-{stamp}.tar.gz")
+    if out_path.exists():
+        print(_red("[FAIL]") + f" output path already exists: {out_path}")
+        return 1
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    with tempfile.TemporaryDirectory(prefix="comply-backup-") as tmp:
+        tmpdir = Path(tmp)
+        snapshot = tmpdir / "comply.db"
+        src = sqlite3.connect(str(db_path), timeout=15.0)
+        dst = sqlite3.connect(str(snapshot))
+        try:
+            src.backup(dst)
+        finally:
+            dst.close()
+            src.close()
+
+        conn = sqlite3.connect(str(snapshot))
+        conn.row_factory = sqlite3.Row
+        try:
+            integrity = str(conn.execute("PRAGMA integrity_check").fetchone()[0])
+            if integrity != "ok":
+                print(_red("[FAIL]") + f" database integrity check failed: {integrity}")
+                return 1
+            counts = _db_counts(conn)
+            row = conn.execute("SELECT value FROM settings WHERE key = 'workspace_name'").fetchone()
+            workspace_name = str(row["value"]) if row else ""
+            schema_row = conn.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
+            schema_version = str(schema_row["value"]) if schema_row else None
+            chain = verify_chain(conn)
+        finally:
+            conn.close()
+
+        extras: list[tuple[str, Path, int]] = [("comply.db", snapshot, 0o600)]
+        for filename in ("signing_key.pem", "session_secret.key"):
+            candidate = data_dir / filename
+            if candidate.is_file():
+                extras.append((filename, candidate, 0o600))
+        files_meta = {
+            name: {"size": path.stat().st_size, "sha256": _sha256_file(path)} for name, path, _mode in extras
+        }
+        manifest = {
+            "format": BACKUP_FORMAT,
+            "format_version": BACKUP_FORMAT_VERSION,
+            "app_version": __version__,
+            "created_at": now_iso(),
+            "workspace_name": workspace_name,
+            "schema_version": schema_version,
+            "counts": counts,
+            "audit_chain": {
+                "valid": bool(chain["valid"]),
+                "count": int(chain["count"]),
+                "head": chain["head"],
+                "broken_at": chain.get("broken_at"),
+                "reason": chain.get("reason"),
+            },
+            "files": files_meta,
+        }
+        manifest_path = tmpdir / "backup-manifest.json"
+        manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+        try:
+            with tarfile.open(out_path, "w:gz") as tf:
+                for name, path, mode in extras:
+                    _tar_add_file(tf, path, name, mode)
+                _tar_add_file(tf, manifest_path, "backup-manifest.json", 0o644)
+        except OSError as exc:
+            print(_red("[FAIL]") + f" could not write backup archive: {exc}")
+            return 1
+        try:
+            os.chmod(out_path, 0o600)
+        except OSError:
+            pass
+
+    archive_sha = _sha256_file(out_path)
+    size_kb = max(1, out_path.stat().st_size // 1024)
+    _print_banner(f"Backup created  v{__version__}", "Portable copy of the database, signing key, and session secret.")
+    print("  Archive       " + _bold(str(out_path)))
+    print("  SHA-256       " + _dim(archive_sha))
+    print("  Workspace     " + (workspace_name or "—"))
+    print("  Contents      " + ", ".join(name for name, _path, _mode in extras) + ", backup-manifest.json")
+    print(f"  Size          {size_kb} KB")
+    if chain["valid"]:
+        print("  Audit chain   " + _green("intact") + f" · {chain['count']} events · head {str(chain['head'])[:16]}…")
+    else:
+        print("  Audit chain   " + _amber(f"BROKEN at event {chain.get('broken_at')}: {chain.get('reason')}"))
+        print("  " + _amber("Restore will refuse this archive until the audit chain is repaired."))
+    print()
+    print(_dim("  The archive contains the signing key and session secret; store it encrypted and restricted."))
+    print()
+    return 0
+
+
+def cmd_restore(args: argparse.Namespace) -> int:
+    from .server.audit import verify_chain
+
+    source = Path(args.source).expanduser().resolve()
+    if not source.is_file():
+        print(_red("[FAIL]") + f" backup archive not found: {source}")
+        return 1
+    data_dir, db_path = _resolve_paths(args)
+    existing = [
+        path
+        for path in (
+            db_path,
+            Path(str(db_path) + "-wal"),
+            Path(str(db_path) + "-shm"),
+            data_dir / "signing_key.pem",
+            data_dir / "session_secret.key",
+        )
+        if path.exists()
+    ]
+    if existing and not args.force:
+        print(_red("[FAIL]") + f" target already contains Comply data ({existing[0]}). Use --force to overwrite it.")
+        return 1
+    if not args.yes:
+        if not sys.stdin.isatty():
+            print("Refusing to restore without --yes in a non-interactive shell.", file=sys.stderr)
+            return 2
+        print(f"This will restore {source} into:\n  data dir: {data_dir}\n  database: {db_path}")
+        if existing:
+            print(_amber(f"Existing files will be overwritten: {', '.join(str(p) for p in existing)}"))
+        answer = input("Type 'restore' to continue: ").strip().lower()
+        if answer != "restore":
+            print("Aborted.")
+            return 1
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="comply-restore-") as tmp:
+            tmpdir = Path(tmp)
+            extracted: dict[str, Path] = {}
+            total_size = 0
+            with tarfile.open(source, "r:gz") as tf:
+                members = tf.getmembers()
+                if len(members) > len(_BACKUP_ENTRIES):
+                    raise ValueError("Archive contains too many entries")
+                for member in members:
+                    posix = PurePosixPath(member.name)
+                    if (
+                        not member.isfile()
+                        or posix.is_absolute()
+                        or ".." in posix.parts
+                        or len(posix.parts) != 1
+                        or member.name not in _BACKUP_ENTRIES
+                    ):
+                        raise ValueError(f"Archive contains an unsafe or unexpected entry: {member.name!r}")
+                    if member.name in extracted:
+                        raise ValueError(f"Archive contains a duplicate entry: {member.name!r}")
+                    if member.size < 0 or member.size > 512 * 1024 * 1024:
+                        raise ValueError(f"Archive entry is too large: {member.name!r}")
+                    total_size += member.size
+                    if total_size > 1024 * 1024 * 1024:
+                        raise ValueError("Archive exceeds the 1 GB restore limit")
+                    stream = tf.extractfile(member)
+                    if stream is None:
+                        raise ValueError(f"Could not read archive entry: {member.name!r}")
+                    dest = tmpdir / member.name
+                    with open(dest, "wb") as out:
+                        shutil.copyfileobj(stream, out)
+                    os.chmod(dest, 0o644 if member.name == "backup-manifest.json" else 0o600)
+                    extracted[member.name] = dest
+            if "comply.db" not in extracted or "backup-manifest.json" not in extracted:
+                raise ValueError("Backup archive is missing comply.db or backup-manifest.json")
+
+            try:
+                manifest = json.loads(extracted["backup-manifest.json"].read_text(encoding="utf-8"))
+            except (ValueError, UnicodeDecodeError) as exc:
+                raise ValueError("Backup manifest is not valid JSON") from exc
+            if not isinstance(manifest, dict) or manifest.get("format") != BACKUP_FORMAT:
+                raise ValueError("Unrecognized backup format")
+            if manifest.get("format_version") != BACKUP_FORMAT_VERSION:
+                raise ValueError(f"Unsupported backup format version: {manifest.get('format_version')!r}")
+            files_manifest = manifest.get("files")
+            if not isinstance(files_manifest, dict):
+                raise ValueError("Backup manifest is missing file checksums")
+            for name, path in extracted.items():
+                if name == "backup-manifest.json":
+                    continue
+                expected_hash = (files_manifest.get(name) or {}).get("sha256")
+                if not expected_hash or _sha256_file(path) != expected_hash:
+                    raise ValueError(f"Checksum mismatch for {name}")
+
+            conn = sqlite3.connect(str(extracted["comply.db"]))
+            conn.row_factory = sqlite3.Row
+            try:
+                integrity = str(conn.execute("PRAGMA integrity_check").fetchone()[0])
+                if integrity != "ok":
+                    raise ValueError(f"Restored database failed integrity_check: {integrity}")
+                counts = _db_counts(conn)
+                if counts["users"] < 1:
+                    raise ValueError("Backup database contains no operator accounts")
+                chain = verify_chain(conn)
+                expected_chain = manifest.get("audit_chain") or {}
+                if not chain["valid"]:
+                    raise ValueError(
+                        f"Audit chain verification failed at event {chain.get('broken_at')}: {chain.get('reason')}"
+                    )
+                if (
+                    expected_chain.get("valid") is not True
+                    or expected_chain.get("count") != chain["count"]
+                    or expected_chain.get("head") != chain["head"]
+                ):
+                    raise ValueError("Backup manifest audit-chain proof does not match the database")
+            finally:
+                conn.close()
+
+            data_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                # Owner-only (0700) is intentional: restored data includes signing keys and the database.
+                os.chmod(data_dir, 0o700)  # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions
+            except OSError:
+                pass
+            for stale in (
+                db_path,
+                Path(str(db_path) + "-wal"),
+                Path(str(db_path) + "-shm"),
+                data_dir / "signing_key.pem",
+                data_dir / "session_secret.key",
+            ):
+                if stale.exists():
+                    stale.unlink()
+            db_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(extracted["comply.db"], db_path)
+            os.chmod(db_path, 0o600)
+            restored_extras = []
+            for filename in ("signing_key.pem", "session_secret.key"):
+                if filename in extracted:
+                    target = data_dir / filename
+                    shutil.copyfile(extracted[filename], target)
+                    os.chmod(target, 0o600)
+                    restored_extras.append(filename)
+    except (tarfile.TarError, OSError, sqlite3.Error, ValueError) as exc:
+        print(_red("[FAIL]") + f" restore failed: {exc}")
+        return 1
+
+    _print_banner("Backup restored", "Database validated and restored. Signing keys are in place.")
+    print("  Database      " + _bold(str(db_path)))
+    print("  Data dir      " + _dim(str(data_dir)))
+    print("  Workspace     " + str(manifest.get("workspace_name") or "—"))
+    print(
+        "  Contents      "
+        + f"{counts['users']} operators, {counts['agents']} agents, "
+        + f"{counts['policies']} policies, {counts['audit_events']} audit events"
+    )
+    print("  Audit chain   " + _green("intact") + f" · head {str(chain['head'])[:16]}…")
+    print("  Keys          " + (", ".join(restored_extras) if restored_extras else _amber("none in archive; will regenerate")))
+    print()
+    print(_dim("  Run `comply doctor` and restart the control plane before use."))
+    print()
     return 0
 
 
@@ -396,6 +719,14 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             audit_count = int(conn.execute("SELECT COUNT(*) AS c FROM audit_events").fetchone()["c"])
             chain = verify_chain(conn)
             demo = is_demo_mode(conn)
+            schema_row = conn.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
+            schema_version = str(schema_row["value"]) if schema_row else "unknown"
+            settings_rows = {
+                row["key"]: row["value"]
+                for row in conn.execute("SELECT key, value FROM settings WHERE key IN ('lockdown','lockdown_reason')")
+            }
+            lockdown = settings_rows.get("lockdown", "0") == "1"
+            lockdown_reason = settings_rows.get("lockdown_reason", "")
     except Exception as exc:  # noqa: BLE001
         print("  " + _red("[FAIL]") + f" could not read database: {exc}")
         return 1
@@ -418,6 +749,11 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         print("  " + _green("[ OK ]") + f" Ed25519 signing key present ({key_path})")
     else:
         print("  " + _amber("[WARN]") + " signing key not found; it will be generated on next start")
+    print("  " + _green("[ OK ]") + f" schema version {schema_version}")
+    if lockdown:
+        print("  " + _amber("[WARN]") + f" workspace lockdown is ACTIVE: {lockdown_reason or 'no reason recorded'}")
+    else:
+        print("  " + _green("[ OK ]") + " workspace is unlocked")
     print("  " + _dim(f"mode: {'demo workspace' if demo else 'standard workspace'}"))
     print()
     print(_green("All checks passed.") if ok else _red("Some checks failed."))

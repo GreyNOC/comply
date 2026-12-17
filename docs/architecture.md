@@ -44,20 +44,20 @@ Comply is a single-binary-style control plane (Flask + SQLite + local Ed25519 ke
 
 | File | Responsibility |
 | --- | --- |
-| `comply/sdk.py` | Stdlib-only agent client: token cache/refresh, `@comply.tool`, approvals polling, delegation, execution reporting, fail-closed networking. |
+| `comply/sdk.py` | Stdlib-only agent client: token cache/refresh, `@comply.tool` for sync and `async def` tools, approvals polling, delegation, execution reporting, fail-closed networking, and async helpers. |
 | `comply/errors.py` | SDK exception hierarchy. |
-| `comply/cli.py` | `serve`, `init`, `demo`, `reset`, `doctor`, `user`. |
-| `comply/server/app.py` | Flask app factory, configuration, security headers, JSON error envelopes. |
+| `comply/cli.py` | `serve`, `init`, `demo`, `reset`, `doctor`, `user`, and validated `backup`/`restore`. |
+| `comply/server/app.py` | Flask app factory, configuration, `/healthz` + `/readyz`, hardened security headers, JSON error envelopes. |
 | `comply/server/authz.py` | Pure, storage-free policy engine: pattern matching, subject scoping, tri-state conditions, entitlements, guardrail precedence, decision traces, context canonicalization. |
-| `comply/server/services.py` | Validated CRUD for agents, roles, policies, teams, settings, users; token issuance; API-key authentication. |
-| `comply/server/decisions.py` | Transactional authorization runtime, approval lifecycle, execution reporting, overview analytics, audit queries/exports. |
+| `comply/server/services.py` | Validated CRUD for agents, roles, policies, teams, settings, users; emergency lockdown; token issuance; API-key authentication. |
+| `comply/server/decisions.py` | Transactional authorization runtime, lockdown override, approval lifecycle, execution reporting, overview analytics, audit queries/exports. |
 | `comply/server/audit.py` | Append-only hash chaining, serialization, chain verification. |
 | `comply/server/security.py` | Ed25519 key management, JWKS, EdDSA JWTs, API-key hashing, scrypt password hashing, session secrets. |
 | `comply/server/db.py` | SQLite schema, WAL setup, explicit read/`BEGIN IMMEDIATE` transaction helpers. |
 | `comply/server/routes_agent.py` | Agent-facing HTTP routes. |
 | `comply/server/routes_control.py` | Console API, operator sessions, CSRF, permission checks, exports. |
 | `comply/server/seed.py` | Clean workspace initialization and fully-chained Northstar Labs demo dataset. |
-| `comply/server/static/` | Zero-build console: semantic HTML, CSS design system, ES modules, inline SVG icons, bundled WOFF2 fonts. |
+| `comply/server/static/` | Zero-build console: semantic HTML, CSS design system, ES modules, inline SVG UI icons, bundled WOFF2 fonts, and the GreyNOC owl brand assets (favicon/PWA/Apple icons). |
 
 ## Data model
 
@@ -69,7 +69,7 @@ agents ────────────── identities; role_ids, direct g
 policies ──────────── effect, actions[], resources[], subject scope, conditions[], enabled, priority
 approvals ─────────── single-use human approval requests bound to (agent, action, resource, context_hash)
 audit_events ──────── append-only events with previous_hash and hash
-settings / meta ───── workspace defaults, schema/demo markers
+settings / meta ───── workspace defaults, TTLs, emergency lockdown state (flag/reason/actor/time), schema/demo markers
 ```
 
 ### Agent credential state
@@ -155,6 +155,13 @@ audit token.delegated (actor = parent, agent_id = target)
 ```
 
 Delegation can target the same agent (narrowing one's own token) or another active agent. The worker does not need its own API key when it only receives delegated tokens. Further delegation requires `iam:delegate` to be included in the delegated scope set.
+
+## Operational safeguards
+
+- **Emergency lockdown:** administrators can immediately pause agent traffic from Settings or `POST /api/settings/lockdown`. While active, `/v1/auth/token` and `/v1/auth/delegate` return `423 workspace_locked_down`, and every authorization (and simulator evaluation) is denied with a leading `workspace_lockdown` trace step. Operator login, audit review, approval visibility, execution reporting, and unlocking remain available. Transitions are audited and shown in a global console/login banner. See [Operations](operations.md#emergency-lockdown).
+- **Readiness and liveness:** `/healthz` reports liveness/version; `/readyz` checks database access, schema version, and signing-key presence, returning `503` when not ready. The Docker healthcheck uses `/readyz`.
+- **Backup and restore:** `comply backup` takes a consistent SQLite snapshot (including WAL), records file SHA-256 hashes and an audit-chain proof in a manifest, and writes a `0600` archive containing the database and signing/session secrets. `comply restore` validates archive allow-lists, checksums, SQLite integrity, and the audit chain before writing targets. See [Operations](operations.md#backup-and-restore).
+- **Defense-in-depth headers:** strict CSP (`object-src 'none'`, `manifest-src 'self'`, no `unsafe-eval`), COOP/CORP, `X-Permitted-Cross-Domain-Policies: none`, frame denial, MIME sniffing protection, and HSTS + `upgrade-insecure-requests` when secure cookies are enabled.
 
 ## Audit hash chain
 

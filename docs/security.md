@@ -11,12 +11,13 @@ Comply is designed for teams deploying LLM-driven agents that call tools with re
 | Agent exceeds its intended role or performs actions it was never granted | Deny-by-default authorization; role + direct entitlements; action-scoped tokens; live entitlement checks on every call. |
 | Agent fabricates context to bypass a guardrail (e.g. claims amount is small) | Guardrails are evaluated on tool/request context plus **server-computed** facts. Environment, team, risk tier, weekday, hour, and delegation chain cannot be spoofed. Missing context fails guardrails safe. |
 | Prompt-injected agent tries a destructive or high-value action | Deny policies hard-block prohibited actions; approval policies pause sensitive actions for a human with full request context. |
+| Runaway agent fleet or suspicious burst across multiple agents | **Emergency workspace lockdown** immediately pauses token issuance/delegation (`423`) and denies every authorization with `workspace_locked_down`, while keeping operator login, audit, and unlock available; transitions are audited and shown in the console. |
 | Stolen API key or token used later | API keys are stored only as SHA-256 hashes; tokens are short-lived and action-scoped; key rotation, suspension, and revocation immediately bump `token_version` and invalidate all outstanding tokens; revocation clears the key. |
 | Agent delegates broadly or escalates privileges | Delegation requires `iam:delegate`; requested scopes must be a subset of both parent token scopes and target agent potential scopes; TTL is clamped to the parent's remaining lifetime; actor chain is recorded. |
 | Insider or attacker edits the audit log to hide activity | Append-only SHA-256 hash chain; `GET /api/audit/verify` and `comply doctor` recompute the chain and report the first broken event. |
 | Local tool or admin API called without proper authority | Operator routes require a session, CSRF token, and role check (`admin` / `approver` / `viewer`). Agent routes require an API key or signed token. |
 | Tool call proceeds when Comply is down or unreachable | SDK fails closed: network errors raise `ControlPlaneUnavailable` and never execute the wrapped function. `@comply.tool` runs the body only on an explicit `allow`. |
-| XSS, clickjacking, script injection in the console | Strict CSP (`script-src 'self'`, no `unsafe-eval`, `frame-ancestors 'none'`), no inline scripts or event handlers, HTML escaping in every dynamic view, HttpOnly SameSite=Lax session cookies. |
+| XSS, clickjacking, script injection in the console | Strict CSP (`script-src 'self'`, `object-src 'none'`, no `unsafe-eval`, `frame-ancestors 'none'`), COOP/CORP, no inline scripts or event handlers, HTML escaping in every dynamic view, HttpOnly SameSite=Lax session cookies. |
 
 Out of scope for the single-node design:
 
@@ -61,16 +62,18 @@ Out of scope for the single-node design:
 
 ### Network & browser hardening
 
-- Security headers on all responses: `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`.
+- Security headers on all responses: `Content-Security-Policy` (`default-src 'self'`, `script-src 'self'`, `object-src 'none'`, `manifest-src 'self'`, `worker-src 'self'`, `frame-ancestors 'none'`, no `unsafe-eval`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, restrictive `Permissions-Policy`, `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`, and `X-Permitted-Cross-Domain-Policies: none`.
+- When `COMPLY_SECURE_COOKIES=1` (HTTPS deployments), responses also add `Strict-Transport-Security: max-age=31536000; includeSubDomains` and CSP `upgrade-insecure-requests`.
 - No CORS headers are enabled; console APIs are same-origin only.
 - Request body limit 1 MB (`413 payload_too_large`).
 - API JSON errors never include tracebacks; unexpected errors return a generic 500 envelope.
-- Frontend rendering uses an `esc()` helper on all dynamic values; inline event handlers are absent (CSP-compatible); copy buttons use `data-copy` attributes.
-- Static file serving uses `send_from_directory` (path traversal safe).
+- Frontend rendering uses an `esc()` helper on all dynamic values; inline event handlers are absent (CSP-compatible); copy buttons use `data-copy` attributes; lockdown banner text is injected with `textContent`.
+- Static file serving uses `send_from_directory` (path traversal safe); `/readyz` checks DB, schema version, and signing-key presence without exposing details beyond readiness.
+- Backup archives restrict members to an allow-list, verify SHA-256 checksums, SQLite integrity, and audit-chain proof, and are created with `0600` permissions.
 
 ### Audit trail
 
-- All security-relevant events are appended in the same write transaction as the action they describe: identity lifecycle, role/policy/team/settings changes, operator login/logout, token issuance/delegation, every authorization decision (allow/deny/approval-required), approval decisions, and execution outcomes.
+- All security-relevant events are appended in the same write transaction as the action they describe: identity lifecycle, role/policy/team/settings changes, workspace lockdown enable/lift transitions, operator login/logout, token issuance/delegation, every authorization decision (allow/deny/approval-required/lockdown), approval decisions, and execution outcomes.
 - SHA-256 chain with canonical JSON over all hashed fields. Verification recomputes every hash and link.
 - CSV/JSON exports include hashes and the current chain verification result.
 
@@ -101,12 +104,18 @@ A hash chain proves internal consistency, not immutability against someone who c
 
 Tool context and approval context are stored in audit events and displayed to reviewers. Avoid sending raw secrets, full payment card numbers, government IDs, or unnecessary PII. Send the facts needed for policy and review (e.g. `amount_usd`, `currency`, `vendor`, `data_classification`) instead of raw payloads.
 
+### Emergency lockdown and backups
+
+- **Lockdown** is a workspace-wide kill switch: while active, token exchange/delegation returns `423 workspace_locked_down`, and every authorization and simulation is denied with code `workspace_locked_down`. Operators can still sign in, inspect audit events, view approvals, and lift lockdown in Settings. Both transitions are audited and appear in a persistent console/login banner. Procedures are in [Operations](operations.md#emergency-lockdown).
+- **Backup archives** contain the database, Ed25519 signing key, and session secret; they are created with mode `0600` and should be encrypted at rest and stored off-host. Restore rejects path traversal, unexpected/duplicate entries, checksum mismatches, failed SQLite integrity checks, and chain-proof mismatches. See [Operations](operations.md#backup-and-restore).
+
 ### Revocation and incident response
 
 | Situation | Action |
 | --- | --- |
 | Suspected API key leak | Rotate the agent key (invalidates key + all tokens) and update the secret in the agent runtime. |
 | Agent behaving unexpectedly | Suspend the agent: existing tokens are revoked immediately and new token requests are blocked, while preserving the key for later resume. |
+| Multiple agents acting suspiciously / scope unknown | Engage **workspace lockdown** with a reason; investigate audit/decision traces; lift lockdown after containment. |
 | Agent decommissioned or compromised | Revoke the agent permanently: clears key, invalidates tokens, prevents resume; history stays intact. |
 | Stolen operator session | Rotate `session_secret.key` (invalidates all operator sessions) and change the operator password. |
 | Signing key compromise | Replace `signing_key.pem`, restart, and treat outstanding tokens as potentially forged until expiry; check audit log for anomalies. |
@@ -119,11 +128,13 @@ Tool context and approval context are stored in audit events and displayed to re
 - [ ] Serve over TLS behind a hardened reverse proxy; set `COMPLY_PUBLIC_URL` to the HTTPS origin.
 - [ ] Set `COMPLY_SECURE_COOKIES=1`; set a strong `COMPLY_SECRET_KEY` or protect `session_secret.key`.
 - [ ] Run one gunicorn worker with multiple threads (SQLite + node-local limiter state).
-- [ ] Keep the data directory on encrypted storage with restrictive permissions and tested backups.
-- [ ] Configure an external anchor for audit head hashes and export logs to your SIEM.
+- [ ] Keep the data directory on encrypted storage (`0700`) with restrictive permissions.
+- [ ] Schedule encrypted off-host `comply backup` archives, define retention, and rehearse `comply restore` + `comply doctor` into a scratch directory.
+- [ ] Monitor `/healthz`, `/readyz`, pending approvals, denied/rate-limited spikes, and audit-chain verification; configure an external anchor for chain heads and export logs to your SIEM.
+- [ ] Document who can engage/lift **workspace lockdown** and test the procedure in staging.
 - [ ] Review tool context for sensitive data before wide rollout.
 - [ ] Protect the control plane admin UI at the network edge (VPN / allowlist / SSO proxy).
-- [ ] Test `comply doctor`, agent rotation, suspension, and an approval flow in staging.
+- [ ] Test `comply doctor`, lockdown, agent rotation, suspension, and an approval flow in staging.
 
 ## Extending Comply
 
@@ -136,7 +147,7 @@ Common extension points for production adaptations:
 - **SIEM / immutable audit.** Ship JSON exports and periodic `/api/audit/verify` head hashes to object-lock storage or a SIEM; use the chain to detect gaps or edits.
 - **Additional operator roles.** Role checks are a single decorator (`control_api(roles=(...))`) with three built-in roles; extend the `users.role` check and `_permissions()` mapping to add scoped operator roles.
 
-## Known limitations (by design for v0.1)
+## Known limitations (by design for v0.2)
 
 - **Single-node SQLite.** No horizontal read replicas or multi-region failover. Write throughput is bounded by one SQLite writer; sufficient for typical agent control-plane traffic.
 - **Local operator auth only.** No built-in OIDC/SAML/SCIM. Put SSO in front via reverse proxy or extend the session layer.

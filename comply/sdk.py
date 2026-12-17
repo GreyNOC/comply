@@ -18,6 +18,7 @@ control plane is unreachable, the tool fails closed and never executes.
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 import json
 import os
@@ -222,7 +223,7 @@ class Comply:
         url = self.base_url + path
         headers = {
             "Accept": "application/json",
-            "User-Agent": "comply-sdk/0.1.0",
+            "User-Agent": "comply-sdk/0.2.0",
         }
         data: bytes | None = None
         if body is not None:
@@ -348,6 +349,67 @@ class Comply:
                 sleep_for = min(sleep_for, max(0.0, deadline - time.monotonic()))
             time.sleep(max(0.01, sleep_for))
 
+    async def authorize_async(
+        self,
+        action: str,
+        resource: str = "*",
+        context: dict[str, Any] | None = None,
+        *,
+        approval_id: str | None = None,
+    ) -> Decision:
+        """Async counterpart to :meth:`authorize` (runs the HTTP call off the event loop)."""
+        return await asyncio.to_thread(
+            self.authorize,
+            action,
+            resource,
+            context,
+            approval_id=approval_id,
+        )
+
+    async def get_approval_async(self, approval_id: str) -> dict[str, Any]:
+        """Async counterpart to :meth:`get_approval`."""
+        return await asyncio.to_thread(self.get_approval, approval_id)
+
+    async def wait_for_approval_async(
+        self,
+        approval_id: str,
+        *,
+        timeout: float | None = 300.0,
+        poll_interval: float = 1.0,
+    ) -> dict[str, Any]:
+        """Async counterpart to :meth:`wait_for_approval`.
+
+        Polls with ``asyncio.sleep`` so other tasks continue while waiting for a
+        human reviewer. Raises :class:`ApprovalDenied` / :class:`ApprovalTimeout`
+        with the same semantics as the synchronous method.
+        """
+        if not approval_id:
+            raise ValueError("approval_id is required")
+        poll_interval = max(0.05, float(poll_interval))
+        deadline = None if timeout is None else time.monotonic() + float(timeout)
+        while True:
+            approval = await self.get_approval_async(approval_id)
+            status = approval.get("status")
+            if status == "approved":
+                return approval
+            if status == "denied":
+                raise ApprovalDenied(approval)
+            if status == "expired":
+                raise ApprovalTimeout(
+                    f"Approval {approval_id} expired before a reviewer responded.",
+                    approval_id=approval_id,
+                )
+            if deadline is not None and time.monotonic() >= deadline:
+                raise ApprovalTimeout(
+                    f"Timed out after {timeout:g}s waiting for approval {approval_id}. "
+                    "The action has not run.",
+                    approval_id=approval_id,
+                )
+            sleep_for = poll_interval
+            if deadline is not None:
+                sleep_for = min(sleep_for, max(0.0, deadline - time.monotonic()))
+            await asyncio.sleep(max(0.01, sleep_for))
+
     def _report_execution(
         self,
         decision: Decision,
@@ -413,6 +475,62 @@ class Comply:
         self._report_execution(decision, "success", duration_ms)
         return result
 
+    async def _report_execution_async(
+        self,
+        decision: Decision,
+        status: str,
+        duration_ms: float,
+        error: str | None = None,
+    ) -> None:
+        await asyncio.to_thread(self._report_execution, decision, status, duration_ms, error)
+
+    async def _run_guarded_async(
+        self,
+        action: str,
+        resource: str,
+        context: dict[str, Any],
+        func: Callable[..., Any],
+        args: tuple[Any, ...],
+        kwargs: dict[str, Any],
+        wait_for_approval: bool,
+        approval_timeout: float,
+        poll_interval: float,
+        on_approval_required: Callable[[ApprovalRequired], Any] | None = None,
+    ) -> Any:
+        decision = await self.authorize_async(action, resource, context)
+        if decision.decision == "require_approval":
+            error = ApprovalRequired(decision)
+            if on_approval_required is not None:
+                callback_result = on_approval_required(error)
+                if inspect.isawaitable(callback_result):
+                    await callback_result
+            if not wait_for_approval:
+                raise error
+            if not decision.approval_id:
+                raise error
+            await self.wait_for_approval_async(
+                decision.approval_id,
+                timeout=approval_timeout,
+                poll_interval=poll_interval,
+            )
+            decision = await self.authorize_async(action, resource, context, approval_id=decision.approval_id)
+
+        if not decision.allowed:
+            if decision.decision == "require_approval":
+                raise ApprovalRequired(decision)
+            raise PolicyDenied(decision)
+
+        started = time.perf_counter()
+        try:
+            result = await func(*args, **kwargs)
+        except BaseException as exc:
+            duration_ms = (time.perf_counter() - started) * 1000.0
+            await self._report_execution_async(decision, "error", duration_ms, f"{type(exc).__name__}: {exc}")
+            raise
+        duration_ms = (time.perf_counter() - started) * 1000.0
+        await self._report_execution_async(decision, "success", duration_ms)
+        return result
+
     def _auto_context(self, bound: inspect.BoundArguments) -> dict[str, Any]:
         captured: dict[str, Any] = {}
         for name, value in bound.arguments.items():
@@ -448,6 +566,31 @@ class Comply:
         should_capture = self.capture_args if capture_args is None else bool(capture_args)
         return self._auto_context(bound) if should_capture else {}
 
+    def _prepare_guard_args(
+        self,
+        func: Callable[..., Any],
+        signature: inspect.Signature,
+        resource: str | Callable[..., str] | None,
+        context: Any,
+        capture_args: bool | None,
+        args: tuple[Any, ...],
+        kwargs: dict[str, Any],
+    ) -> tuple[str, dict[str, Any]]:
+        bound = signature.bind(*args, **kwargs)
+        bound.apply_defaults()
+        if resource is None:
+            resolved_resource = f"tool/{func.__name__}"
+        elif callable(resource):
+            resolved_resource = resource(*args, **kwargs)
+        elif "{" in resource:
+            resolved_resource = resource.format(**bound.arguments)
+        else:
+            resolved_resource = resource
+        if resolved_resource is None or not str(resolved_resource).strip():
+            resolved_resource = f"tool/{func.__name__}"
+        resolved_context = self._resolve_context(context, bound, args, kwargs, capture_args)
+        return str(resolved_resource).strip(), resolved_context
+
     def tool(
         self,
         action: str,
@@ -477,7 +620,10 @@ class Comply:
             on_approval_required: Optional callback invoked with the
                 :class:`ApprovalRequired` error as soon as approval is required.
                 Useful for posting the approval link to a chat channel before
-                the SDK blocks waiting for a reviewer.
+                the SDK blocks waiting for a reviewer. May be sync or async.
+            Async: decorating an ``async def`` function returns an async guard
+                that awaits authorization, approval polling, the tool body, and
+                execution reporting without blocking the event loop.
         """
         action_value = str(action).strip()
         if not action_value:
@@ -488,23 +634,42 @@ class Comply:
         def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
             signature = inspect.signature(func)
 
+            def _copy_metadata(wrapper: Callable[..., Any]) -> None:
+                wrapper.__name__ = getattr(func, "__name__", "tool")
+                wrapper.__qualname__ = getattr(func, "__qualname__", wrapper.__name__)
+                wrapper.__doc__ = getattr(func, "__doc__", None)
+                wrapper.__module__ = getattr(func, "__module__", wrapper.__module__)
+                wrapper.__wrapped__ = func  # type: ignore[attr-defined]
+
+            if inspect.iscoroutinefunction(func):
+
+                async def async_wrapper(*args: Any, **kwargs: Any) -> Any:
+                    resolved_resource, resolved_context = self._prepare_guard_args(
+                        func, signature, resource, context, capture_args, args, kwargs
+                    )
+                    return await self._run_guarded_async(
+                        action_value,
+                        resolved_resource,
+                        resolved_context,
+                        func,
+                        args,
+                        kwargs,
+                        wait_for_approval,
+                        approval_timeout,
+                        poll_interval,
+                        on_approval_required,
+                    )
+
+                _copy_metadata(async_wrapper)
+                return async_wrapper
+
             def wrapper(*args: Any, **kwargs: Any) -> Any:
-                bound = signature.bind(*args, **kwargs)
-                bound.apply_defaults()
-                if resource is None:
-                    resolved_resource = f"tool/{func.__name__}"
-                elif callable(resource):
-                    resolved_resource = resource(*args, **kwargs)
-                elif "{" in resource:
-                    resolved_resource = resource.format(**bound.arguments)
-                else:
-                    resolved_resource = resource
-                if resolved_resource is None or not str(resolved_resource).strip():
-                    resolved_resource = f"tool/{func.__name__}"
-                resolved_context = self._resolve_context(context, bound, args, kwargs, capture_args)
+                resolved_resource, resolved_context = self._prepare_guard_args(
+                    func, signature, resource, context, capture_args, args, kwargs
+                )
                 return self._run_guarded(
                     action_value,
-                    str(resolved_resource).strip(),
+                    resolved_resource,
                     resolved_context,
                     func,
                     args,
@@ -515,11 +680,7 @@ class Comply:
                     on_approval_required,
                 )
 
-            wrapper.__name__ = getattr(func, "__name__", "tool")
-            wrapper.__qualname__ = getattr(func, "__qualname__", wrapper.__name__)
-            wrapper.__doc__ = getattr(func, "__doc__", None)
-            wrapper.__module__ = getattr(func, "__module__", wrapper.__module__)
-            wrapper.__wrapped__ = func  # type: ignore[attr-defined]
+            _copy_metadata(wrapper)
             return wrapper
 
         return decorator
@@ -564,6 +725,28 @@ class Comply:
         child.agent_info = data.get("agent")
         return child
 
+    async def delegate_async(
+        self,
+        scopes: Iterable[str],
+        *,
+        agent_id: str | None = None,
+        ttl_seconds: int = 300,
+        purpose: str = "Delegated task",
+    ) -> "Comply":
+        """Async counterpart to :meth:`delegate`."""
+        scope_list = [str(scope).strip() for scope in scopes if str(scope).strip()]
+        return await asyncio.to_thread(
+            self.delegate,
+            scope_list,
+            agent_id=agent_id,
+            ttl_seconds=ttl_seconds,
+            purpose=purpose,
+        )
+
     def me(self) -> dict[str, Any]:
         """Return the authenticated agent's identity and current token details."""
         return self._request("GET", "/v1/me")
+
+    async def me_async(self) -> dict[str, Any]:
+        """Async counterpart to :meth:`me`."""
+        return await asyncio.to_thread(self.me)

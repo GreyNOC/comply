@@ -6,7 +6,9 @@ import csv
 import io
 import json
 
-from conftest import APPROVER, ADMIN, VIEWER, get_token, login
+from comply.server.app import create_app
+from comply.server.seed import DEMO_AGENT_KEYS
+from conftest import APPROVER, ADMIN, VIEWER, bearer, get_token, login
 
 
 def db_counts(app):
@@ -61,7 +63,12 @@ def test_meta_and_settings(client):
         "approval_ttl_minutes": 15,
         "default_token_ttl_minutes": 15,
         "max_token_ttl_minutes": 60,
+        "lockdown": False,
+        "lockdown_reason": "",
+        "lockdown_at": "",
+        "lockdown_by": "",
     }
+    assert system["endpoints"]["readyz"] == "http://localhost:8420/readyz"
     assert system["public_url"] == "http://localhost:8420"
     assert system["jwks_url"] == "http://localhost:8420/.well-known/jwks.json"
     assert system["audience"] == "comply-api"
@@ -628,6 +635,15 @@ def test_health_static_spa_and_security_headers(client):
     assert health.get_json()["status"] == "ok"
     assert health.get_json()["service"] == "Comply"
 
+    ready = client.get("/readyz")
+    assert ready.status_code == 200
+    ready_data = ready.get_json()
+    assert ready_data["status"] == "ready"
+    assert ready_data["checks"]["database"] == "ok"
+    assert ready_data["checks"]["signing_key"] == "ok"
+    assert ready_data["checks"]["schema_version"]
+    assert ready.headers["Cache-Control"] == "no-store"
+
     index = client.get("/")
     assert index.status_code == 200
     html = index.get_data(as_text=True)
@@ -637,11 +653,17 @@ def test_health_static_spa_and_security_headers(client):
     assert "default-src 'self'" in csp
     assert "script-src 'self'" in csp
     assert "frame-ancestors 'none'" in csp
+    assert "object-src 'none'" in csp
+    assert "manifest-src 'self'" in csp
     assert "unsafe-eval" not in csp
     assert index.headers["X-Content-Type-Options"] == "nosniff"
     assert index.headers["X-Frame-Options"] == "DENY"
+    assert index.headers["Cross-Origin-Opener-Policy"] == "same-origin"
+    assert index.headers["Cross-Origin-Resource-Policy"] == "same-origin"
+    assert index.headers["X-Permitted-Cross-Domain-Policies"] == "none"
     assert "Referrer-Policy" in index.headers
     assert "Permissions-Policy" in index.headers
+    assert "Strict-Transport-Security" not in index.headers
 
     js = client.get("/static/js/app.js")
     assert js.status_code == 200
@@ -657,6 +679,130 @@ def test_health_static_spa_and_security_headers(client):
     assert v1_404.status_code == 404
     assert v1_404.get_json()["code"] == "not_found"
     assert client.get("/favicon.ico").status_code == 200
+
+
+def test_secure_cookie_config_enables_hsts_and_upgrade_directives(tmp_path):
+    app = create_app(
+        {
+            "TESTING": True,
+            "DATA_DIR": str(tmp_path / "secure-data"),
+            "PUBLIC_URL": "https://comply.example.test",
+            "SEED_DEMO": True,
+            "SESSION_COOKIE_SECURE": True,
+        }
+    )
+    client = app.test_client()
+    response = client.get("/")
+    assert response.status_code == 200
+    assert response.headers["Strict-Transport-Security"] == "max-age=31536000; includeSubDomains"
+    assert "upgrade-insecure-requests" in response.headers["Content-Security-Policy"]
+    ready = client.get("/readyz")
+    assert ready.status_code == 200
+    assert ready.get_json()["checks"]["signing_key"] == "ok"
+
+
+def test_workspace_lockdown_blocks_agents_and_is_audited(app, client):
+    # Viewers cannot change lockdown state.
+    viewer_client = app.test_client()
+    viewer_headers = login(viewer_client, VIEWER)
+    denied = viewer_client.post(
+        "/api/settings/lockdown", json={"locked": True, "reason": "No permission"}, headers=viewer_headers
+    )
+    assert denied.status_code == 403
+    assert denied.get_json()["code"] == "forbidden"
+
+    headers = login(client, ADMIN)
+    session = client.get("/api/auth/session").get_json()
+    assert session["workspace"]["lockdown"] is False
+    assert client.post("/api/settings/lockdown", json={"locked": True}, headers=headers).status_code == 400
+    assert client.post("/api/settings/lockdown", json={"locked": "yes", "reason": "bad"}, headers=headers).status_code == 400
+    assert client.post("/api/settings/lockdown", json={"locked": True, "reason": "ab"}, headers=headers).status_code == 400
+    assert (
+        client.post(
+            "/api/settings/lockdown", json={"locked": True, "reason": "bad field", "extra": 1}, headers=headers
+        ).status_code
+        == 400
+    )
+    # A token issued before lockdown still parses, but live authorization denies it.
+    token = get_token(client, "agt_finance_ops")["access_token"]
+
+    engaged = client.post(
+        "/api/settings/lockdown",
+        json={"locked": True, "reason": "Suspicious vendor payments"},
+        headers=headers,
+    )
+    assert engaged.status_code == 200
+    settings = engaged.get_json()["settings"]
+    assert settings["lockdown"] is True
+    assert settings["lockdown_reason"] == "Suspicious vendor payments"
+    assert settings["lockdown_by"] == "Maya Chen"
+    assert settings["lockdown_at"].endswith("Z")
+
+    session = client.get("/api/auth/session").get_json()
+    assert session["workspace"]["lockdown"] is True
+    assert session["workspace"]["lockdown_reason"] == "Suspicious vendor payments"
+
+    # Token exchange and delegation are paused with 423.
+    exchange = client.post("/v1/auth/token", headers={"X-Comply-Key": DEMO_AGENT_KEYS["agt_finance_ops"]})
+    assert exchange.status_code == 423
+    assert exchange.get_json()["code"] == "workspace_locked_down"
+    assert exchange.get_json()["lockdown_reason"] == "Suspicious vendor payments"
+
+    # Existing tokens are denied for every action, with an explicit trace step.
+    decision = client.post(
+        "/v1/authorize",
+        json={"action": "payments:charge", "resource": "payments/vendor/x", "context": {"amount_usd": 10}},
+        headers=bearer(token),
+    )
+    assert decision.status_code == 200
+    body = decision.get_json()
+    assert body["decision"] == "deny"
+    assert body["allowed"] is False
+    assert body["code"] == "workspace_locked_down"
+    assert "Suspicious vendor payments" in body["reason"]
+    assert body["trace"]["steps"][0]["step"] == "workspace_lockdown"
+    assert body["trace"]["steps"][0]["status"] == "fail"
+
+    # The simulator reflects the lockdown instead of suggesting an action is allowed.
+    simulated = client.post(
+        "/api/simulate",
+        json={
+            "agent_id": "agt_finance_ops",
+            "action": "payments:charge",
+            "resource": "payments/vendor/x",
+            "context": {"amount_usd": 10},
+        },
+        headers=headers,
+    )
+    assert simulated.status_code == 200
+    assert simulated.get_json()["decision"] == "deny"
+    assert simulated.get_json()["code"] == "workspace_locked_down"
+
+    # Re-engaging while already locked is a no-op and does not duplicate audit events.
+    again = client.post("/api/settings/lockdown", json={"locked": True, "reason": "Duplicate"}, headers=headers)
+    assert again.status_code == 200
+    assert again.get_json()["settings"]["lockdown_reason"] == "Suspicious vendor payments"
+    events = client.get("/api/audit?event=workspace.lockdown_enabled", headers=headers).get_json()
+    assert events["total"] == 1
+    assert events["events"][0]["context"]["reason"] == "Suspicious vendor payments"
+    assert client.get("/api/audit/verify", headers=headers).get_json()["valid"] is True
+
+    # Lifting lockdown restores normal behavior immediately.
+    lifted = client.post(
+        "/api/settings/lockdown", json={"locked": False, "reason": "Incident resolved"}, headers=headers
+    )
+    assert lifted.status_code == 200
+    assert lifted.get_json()["settings"]["lockdown"] is False
+    assert lifted.get_json()["settings"]["lockdown_reason"] == ""
+    fresh_token = get_token(client, "agt_finance_ops")["access_token"]
+    allowed = client.post(
+        "/v1/authorize",
+        json={"action": "payments:charge", "resource": "payments/vendor/cloudsmith", "context": {"amount_usd": 20}},
+        headers=bearer(fresh_token),
+    )
+    assert allowed.get_json()["decision"] == "allow"
+    assert client.get("/api/audit?event=workspace.lockdown_disabled", headers=headers).get_json()["total"] == 1
+    assert client.get("/api/audit/verify", headers=headers).get_json()["valid"] is True
 
 
 def test_brand_icons_manifest_and_owl_assets(client):

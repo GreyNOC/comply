@@ -181,6 +181,24 @@ async function handleLogout() {
   toast("Signed out", "info");
 }
 
+function renderLockdownBanner() {
+  const banner = document.getElementById("lockdown-banner");
+  if (!banner) return;
+  const locked = !!state.workspace?.lockdown;
+  banner.classList.toggle("hidden", !locked);
+  if (!locked) return;
+  const reason = state.workspace.lockdown_reason || "Emergency lockdown engaged by an administrator.";
+  const reasonEl = document.getElementById("lockdown-banner-reason");
+  const metaEl = document.getElementById("lockdown-banner-meta");
+  if (reasonEl) reasonEl.textContent = reason;
+  if (metaEl) {
+    const parts = [];
+    if (state.workspace.lockdown_at) parts.push(`Since ${state.workspace.lockdown_at}`);
+    parts.push("Token issuance and agent authorization are paused");
+    metaEl.textContent = parts.join(" · ");
+  }
+}
+
 function bindShellEvents() {
   const shell = root.querySelector(".app-shell");
   if (!shell) return;
@@ -255,6 +273,15 @@ async function startShell() {
       </aside>
       <div class="sidebar-scrim" id="sidebar-scrim" aria-hidden="true"></div>
       <div class="main">
+        <div class="lockdown-banner hidden" id="lockdown-banner" role="alert">
+          <span class="lockdown-banner-icon">${icon("lock", 17)}</span>
+          <div class="lockdown-banner-copy">
+            <strong>Workspace lockdown active.</strong>
+            <span id="lockdown-banner-reason"></span>
+            <span class="lockdown-banner-meta" id="lockdown-banner-meta"></span>
+          </div>
+          <a class="lockdown-banner-link" href="#/settings">Manage lockdown ${icon("arrowRight", 13)}</a>
+        </div>
         <header class="topbar">
           <button class="icon-btn mobile-menu" id="mobile-menu-btn" type="button" aria-label="Open navigation">${icon("menu", 19)}</button>
           <div class="topbar-context">
@@ -281,6 +308,7 @@ async function startShell() {
 
   bindShellEvents();
   shellReady = true;
+  renderLockdownBanner();
 
   try {
     await loadMeta();
@@ -290,6 +318,7 @@ async function startShell() {
   updateShellBadges();
   await refreshCounts();
   updateShellBadges();
+  renderLockdownBanner();
   startPolling();
   await handleRoute();
 }
@@ -379,7 +408,15 @@ async function boot() {
     if (showingLogin || !shellReady) return;
     showLogin({ expired: true });
   });
-  window.addEventListener("comply:counts-updated", updateShellBadges);
+  window.addEventListener("comply:counts-updated", () => {
+    updateShellBadges();
+    renderLockdownBanner();
+  });
+  window.addEventListener("comply:workspace-updated", () => {
+    renderLockdownBanner();
+    const name = state.workspace?.name;
+    if (name) document.querySelectorAll("[data-workspace-name]").forEach((el) => { el.textContent = name; });
+  });
 
   try {
     await loadSession();

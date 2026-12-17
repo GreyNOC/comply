@@ -6,6 +6,16 @@ import { avatar, esc, roleBadge } from "../ui.js";
 
 export function renderLogin(root, { onLogin }) {
   const workspaceName = state.workspace?.name || "Comply";
+  const lockdown = Boolean(state.workspace?.lockdown);
+  const lockdownNotice = lockdown
+    ? `<div class="notice notice-danger login-lockdown-note" role="status">
+         <span class="notice-icon">${icon("lock", 15)}</span>
+         <div>
+           <strong>Workspace lockdown active.</strong> Agent token issuance and authorization are paused.${state.workspace?.lockdown_reason ? ` ${esc(state.workspace.lockdown_reason)}.` : ""}
+           Operators can sign in to review audit activity and lift lockdown in Settings.
+         </div>
+       </div>`
+    : "";
   const demoAccounts = state.demoAccounts || [];
 
   const demoBox =
@@ -107,6 +117,8 @@ export function renderLogin(root, { onLogin }) {
           <h1 class="login-title">Sign in to your workspace</h1>
           <p class="login-sub">Continue to <strong>${esc(workspaceName)}</strong> to manage agent identities, policies, and approvals.</p>
 
+          ${lockdownNotice}
+
           <div class="login-error" id="login-error" role="alert"></div>
 
           <form class="login-form" id="login-form" novalidate>
@@ -129,7 +141,7 @@ export function renderLogin(root, { onLogin }) {
           ${demoBox}
 
           <div class="login-foot">
-            <span>Comply v0.1.0</span>
+            <span>Comply v0.2.0</span>
             <span>${demoAccounts.length ? "Local demo workspace" : "Protected control plane"}</span>
           </div>
         </div>
