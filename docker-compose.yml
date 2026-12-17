@@ -1,0 +1,18 @@
+services:
+  comply:
+    build: .
+    ports:
+      - "8420:8420"
+    environment:
+      # Demo seeding is convenient for local evaluation. Set to "0" for a clean workspace,
+      # then run `docker compose run --rm comply python -m comply init ...` once.
+      COMPLY_SEED_DEMO: "1"
+      COMPLY_PUBLIC_URL: http://localhost:8420
+      # COMPLY_SECRET_KEY: replace-with-a-long-random-secret
+      # COMPLY_SECURE_COOKIES: "1"
+    volumes:
+      - comply-data:/var/lib/comply
+    restart: unless-stopped
+
+volumes:
+  comply-data:
