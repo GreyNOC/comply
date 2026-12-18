@@ -187,6 +187,8 @@ def create_app(config: dict[str, Any] | None = None) -> Flask:
         response.status_code = error.status
         if error.status == 401:
             response.headers["WWW-Authenticate"] = 'Bearer realm="comply"'
+        if error.status == 429 and error.extra.get("retry_after_seconds") is not None:
+            response.headers["Retry-After"] = str(int(error.extra["retry_after_seconds"]))
         return response
 
     @app.errorhandler(HTTPException)

@@ -551,6 +551,38 @@ def test_audit_filters_pagination_and_exports(admin):
     assert client.get("/api/audit/export?format=xml", headers=headers).status_code == 400
 
 
+def test_audit_csv_export_neutralizes_spreadsheet_formulas(admin):
+    client, headers = admin
+    created = client.post(
+        "/api/agents",
+        json={
+            "name": "=2+2 QA",
+            "owner_name": "QA",
+            "owner_email": "qa@example.com",
+            "role_ids": ["role_research"],
+        },
+        headers=headers,
+    )
+    assert created.status_code == 201
+    key = created.get_json()["api_key"]
+    token_response = client.post("/v1/auth/token", json={}, headers={"X-Comply-Key": key})
+    assert token_response.status_code == 200
+    token = token_response.get_json()["access_token"]
+    allowed = client.post(
+        "/v1/authorize",
+        json={"action": "web:search", "resource": "web/search"},
+        headers=bearer(token),
+    )
+    assert allowed.status_code == 200 and allowed.get_json()["decision"] == "allow"
+
+    csv_response = client.get("/api/audit/export?format=csv&range=all", headers=headers)
+    rows = list(csv.reader(io.StringIO(csv_response.get_data(as_text=True))))
+    actor_name_col = rows[0].index("actor_name")
+    actor_names = [row[actor_name_col] for row in rows[1:]]
+    assert "'=2+2 QA" in actor_names
+    assert not any(cell.startswith(("=", "+", "-", "@", "\t", "\r")) for row in rows[1:] for cell in row)
+
+
 def test_simulate_has_no_side_effects(admin, app):
     client, headers = admin
     before = db_counts(app)
@@ -876,6 +908,9 @@ def test_seshat_theme_fonts_and_assets(client):
     assert "IBM Plex Sans" in css and "IBM Plex Mono" in css
     assert "@font-face" in css
     assert ".topbar" in css and ".sidebar" in css and ".login-body" in css
+    assert "--sx-faint: #99a1ae" in css
+    assert "@media (max-width: 380px)" in css
+    assert ".method-get" in css and "var(--sx-blue-ink)" in css
 
     for font in (
         "ibm-plex-sans-400.woff2",
@@ -888,6 +923,7 @@ def test_seshat_theme_fonts_and_assets(client):
         response = client.get(f"/static/fonts/{font}")
         assert response.status_code == 200
         assert response.data.startswith(b"wOF2")
+        assert response.headers["Content-Type"].startswith("font/woff2")
 
     assert client.get("/static/fonts/ibm-plex-OFL.txt").status_code == 200
     for removed in (
@@ -897,6 +933,33 @@ def test_seshat_theme_fonts_and_assets(client):
         "jetbrains-mono-normal-400-600.woff2",
     ):
         assert client.get(f"/static/fonts/{removed}").status_code == 404
+
+
+def test_console_accessibility_markup_regressions(client):
+    app_js = client.get("/static/js/app.js").get_data(as_text=True)
+    assert 'aria-label="Comply home"' not in app_js
+    assert 'aria-label="API &amp; SDK"' in app_js
+    assert 'id="topbar-bell-badge" aria-hidden="true"' in app_js
+    assert 'aria-controls="primary-nav"' in app_js
+    assert 'id="primary-nav"' in app_js
+
+    login_js = client.get("/static/js/pages/login.js").get_data(as_text=True)
+    assert '<main class="login-body">' in login_js and "</main>" in login_js
+    assert 'aria-label="Comply"' not in login_js
+
+    policies_js = client.get("/static/js/pages/policies.js").get_data(as_text=True)
+    assert '<h2 class="policy-name">' in policies_js
+    roles_js = client.get("/static/js/pages/roles.js").get_data(as_text=True)
+    assert "<h2>" in roles_js and "</h2>" in roles_js
+    developers_js = client.get("/static/js/pages/developers.js").get_data(as_text=True)
+    assert 'role="tab"' in developers_js
+    assert 'role="tabpanel"' in developers_js
+    assert 'aria-selected="true"' in developers_js
+
+    ui_js = client.get("/static/js/ui.js").get_data(as_text=True)
+    assert '<h2 class="empty-title">' in ui_js
+    audit_js = client.get("/static/js/pages/audit.js").get_data(as_text=True)
+    assert '<dl class="verify-meta">' in audit_js and "</dl>" in audit_js
 
 
 def test_oversized_payload_is_rejected(client):

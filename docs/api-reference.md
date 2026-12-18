@@ -27,7 +27,7 @@ Exchange an agent API key for a short-lived Ed25519-signed JWT.
 ```
 
 - `scopes` / `scope` — optional subset of the agent's potential scopes. Wildcards are only granted if literally held by the agent as a pattern (or if it holds `*`). Omit to receive all potential scopes.
-- `ttl_seconds` — optional; default is the workspace default TTL, capped by `min(agent.max_token_ttl_seconds, workspace.max_token_ttl_minutes × 60)`.
+- `ttl_seconds` — optional; default is the workspace default TTL, capped by `min(agent.max_token_ttl_seconds, workspace.max_token_ttl_minutes × 60)`. An explicit value above that cap is rejected with `400 ttl_exceeds_max`.
 - `purpose` — optional free text stored on the token audit event.
 
 **200 response:**
@@ -158,7 +158,7 @@ Report the outcome of an allowed authorization so it is linked in the audit trai
 { "request_id": "req_…", "status": "success", "duration_ms": 148.2, "error": null }
 ```
 
-`status`: `success` or `error`; `duration_ms`: 0–3,600,000; `error`: optional string (truncated to 500 chars).
+`request_id` is required and must reference an allowed authorization for the calling agent. `status` is required (`success` or `error`); `duration_ms` is required (0–3,600,000); `error` is an optional string (truncated to 500 chars).
 
 **200 response:** `{ "ok": true, "duplicate": false, "event_id": 123, "event_type": "execution.completed" }` (or `execution.failed`). A duplicate report returns `{ "ok": true, "duplicate": true, "event_id": … }`.
 
@@ -270,7 +270,7 @@ Each approval includes `agent`, parsed `context`, `policy_ids`, timestamps, `dec
 
 ### Health and web console assets
 
-- `GET /healthz` → `{ "status": "ok", "service": "Comply", "version": "0.3.0", "time": "…" }` (liveness/version).
+- `GET /healthz` → `{ "status": "ok", "service": "Comply", "version": "0.3.1", "time": "…" }` (liveness/version).
 - `GET /readyz` → `200 {"status":"ready","checks":{"database":"ok","schema_version":"1","signing_key":"ok"}}` when ready; `503` with `"status":"not_ready"` if the database/schema or signing key is unavailable. `Cache-Control: no-store`.
 - `GET /manifest.webmanifest` → PWA manifest (`application/manifest+json`) referencing the Comply owl 192px, 512px, and maskable icons.
 - `GET /favicon.ico`, `GET /apple-touch-icon.png`, `GET /static/favicon.svg` → GreyNOC owl icon variants; `GET /static/owl-white.png` and `/static/owl-ink.png` serve the white and ink owl marks used by the console.

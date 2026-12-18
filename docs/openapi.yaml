@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Comply Agent API
-  version: 0.3.0
+  version: 0.3.1
   summary: Machine-readable contract for the agent-facing Comply API.
   description: |
     Short-lived Ed25519 credentials, policy authorization, human approvals,
@@ -331,7 +331,7 @@ components:
           const: Comply
         version:
           type: string
-          example: 0.3.0
+          example: 0.3.1
         time:
           type: string
           format: date-time
@@ -419,7 +419,7 @@ components:
         ttl_seconds:
           type: integer
           minimum: 1
-          description: Requested token lifetime, capped by agent and workspace limits.
+          description: Requested token lifetime in seconds. Defaults to min(workspace default TTL, agent max TTL, workspace max TTL); explicit values above the effective cap are rejected with 400 ttl_exceeds_max.
           example: 300
         purpose:
           type: string
@@ -500,7 +500,7 @@ components:
         ttl_seconds:
           type: integer
           minimum: 1
-          description: Clamped to the parent token's remaining lifetime and target/workspace limits.
+          description: Requested token lifetime in seconds. Defaults to min(300, cap); explicit values above the parent token's remaining lifetime, target agent max TTL, or workspace max TTL are rejected with 400 ttl_exceeds_max.
           example: 300
         purpose:
           type: string
@@ -681,7 +681,7 @@ components:
       additionalProperties: true
     ExecutionRequest:
       type: object
-      required: [request_id, status]
+      required: [request_id, status, duration_ms]
       properties:
         request_id:
           type: string

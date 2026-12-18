@@ -72,7 +72,7 @@ function policyCard(policy, meta) {
         <div>
           <div class="policy-card-heading">
             ${effectBadge(policy.effect)}
-            <h3 class="policy-name">${esc(policy.name)}</h3>
+            <h2 class="policy-name">${esc(policy.name)}</h2>
             ${policy.builtin ? '<span class="badge badge-neutral">Built-in</span>' : '<span class="badge badge-violet">Custom</span>'}
             ${policy.enabled ? "" : '<span class="badge badge-neutral">Disabled</span>'}
           </div>

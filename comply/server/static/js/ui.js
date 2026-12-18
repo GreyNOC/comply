@@ -355,7 +355,7 @@ export function emptyState({ iconName = "inbox", title, text = "", actionHtml = 
   return `
     <div class="empty-state empty-${tone}">
       <div class="empty-icon">${icon(iconName, 24)}</div>
-      <h3 class="empty-title">${esc(title)}</h3>
+      <h2 class="empty-title">${esc(title)}</h2>
       ${text ? `<p class="empty-text">${esc(text)}</p>` : ""}
       ${actionHtml ? `<div class="empty-action">${actionHtml}</div>` : ""}
     </div>

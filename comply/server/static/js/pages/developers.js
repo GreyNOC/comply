@@ -188,13 +188,13 @@ export async function guardedCharge(token: string, amountUsd: number) {
       <section class="card code-tabs-card">
         <div class="code-tabs-head">
           <div class="code-tabs" role="tablist" aria-label="Quickstart language">
-            <button class="code-tab active" type="button" data-code-tab="python">Python SDK</button>
-            <button class="code-tab" type="button" data-code-tab="curl">cURL</button>
-            <button class="code-tab" type="button" data-code-tab="typescript">TypeScript</button>
+            <button class="code-tab active" type="button" role="tab" id="code-tab-python" aria-selected="true" aria-controls="code-tabs-body" tabindex="0" data-code-tab="python">Python SDK</button>
+            <button class="code-tab" type="button" role="tab" id="code-tab-curl" aria-selected="false" aria-controls="code-tabs-body" tabindex="-1" data-code-tab="curl">cURL</button>
+            <button class="code-tab" type="button" role="tab" id="code-tab-typescript" aria-selected="false" aria-controls="code-tabs-body" tabindex="-1" data-code-tab="typescript">TypeScript</button>
           </div>
           <span class="code-tabs-note">Base URL <code class="inline-code">${esc(base)}</code></span>
         </div>
-        <div class="code-tabs-body" id="code-tabs-body">${snippets.python.render()}</div>
+        <div class="code-tabs-body" id="code-tabs-body" role="tabpanel" aria-labelledby="code-tab-python">${snippets.python.render()}</div>
       </section>
 
       <section class="card card-flush">
@@ -262,13 +262,33 @@ export async function guardedCharge(token: string, amountUsd: number) {
     </div>
   `;
 
-  container.querySelectorAll("[data-code-tab]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const tab = button.dataset.codeTab;
-      if (!snippets[tab]) return;
-      activeTab = tab;
-      container.querySelectorAll("[data-code-tab]").forEach((btn) => btn.classList.toggle("active", btn === button));
-      container.querySelector("#code-tabs-body").innerHTML = snippets[activeTab].render();
+  const tabs = Array.from(container.querySelectorAll("[data-code-tab]"));
+  const panel = container.querySelector("#code-tabs-body");
+  const activateTab = (button, focus = false) => {
+    const tab = button.dataset.codeTab;
+    if (!snippets[tab]) return;
+    activeTab = tab;
+    tabs.forEach((btn) => {
+      const selected = btn === button;
+      btn.classList.toggle("active", selected);
+      btn.setAttribute("aria-selected", selected ? "true" : "false");
+      btn.tabIndex = selected ? 0 : -1;
+    });
+    panel.setAttribute("aria-labelledby", button.id);
+    panel.innerHTML = snippets[activeTab].render();
+    if (focus) button.focus();
+  };
+  tabs.forEach((button, index) => {
+    button.addEventListener("click", () => activateTab(button));
+    button.addEventListener("keydown", (event) => {
+      let next = null;
+      if (event.key === "ArrowRight") next = tabs[(index + 1) % tabs.length];
+      else if (event.key === "ArrowLeft") next = tabs[(index - 1 + tabs.length) % tabs.length];
+      else if (event.key === "Home") next = tabs[0];
+      else if (event.key === "End") next = tabs[tabs.length - 1];
+      if (!next) return;
+      event.preventDefault();
+      activateTab(next, true);
     });
   });
 }

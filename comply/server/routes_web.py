@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import mimetypes
 from pathlib import Path
 
 from flask import Blueprint, make_response, send_from_directory
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+# Some slim containers lack /etc/mime.types entries for WOFF2; register it so
+# bundled IBM Plex fonts are always served with the correct Content-Type.
+mimetypes.add_type("font/woff2", ".woff2")
 
 web_bp = Blueprint("web", __name__)
 

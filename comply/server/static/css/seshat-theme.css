@@ -62,7 +62,7 @@
   --sx-ink: #eef1f4;
   --sx-sub: #b4bbc5;
   --sx-muted: #8f97a3;
-  --sx-faint: #737b87;
+  --sx-faint: #99a1ae;
   --sx-blue: #4c90f0;
   --sx-blue-deep: #2d72d2;
   --sx-blue-ink: #8abbff;
@@ -2623,7 +2623,7 @@ tr.clickable:hover .agent-name-link,
 .approval-expiry {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--sx-muted);
+  color: #f0b36a;
 }
 .approval-requester-copy {
   min-width: 0;
@@ -2779,7 +2779,7 @@ tr.clickable:hover .agent-name-link,
   color: var(--sx-ink);
   font-weight: 500;
 }
-.audit-summary-copy span {
+.audit-summary-copy p {
   color: var(--sx-muted);
   font-size: 11.5px;
 }
@@ -2860,6 +2860,7 @@ tr.clickable:hover .agent-name-link,
   font-size: 12.5px;
 }
 .verify-meta {
+  margin: 13px 0 0;
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--sx-muted);
@@ -2995,7 +2996,7 @@ tr.clickable:hover .agent-name-link,
   border-radius: 0 0 4px 4px;
 }
 .code-lang {
-  color: var(--sx-muted);
+  color: var(--sx-sub);
   background: var(--sx-raised);
   border-radius: 2px;
   font-family: var(--font-mono);
@@ -3595,9 +3596,22 @@ hr {
   font-size: 10px;
   font-weight: 500;
 }
+.method-get {
+  background: var(--blue-soft);
+  color: var(--sx-blue-ink);
+}
 .method-post {
   background: rgba(61, 186, 122, 0.13);
   color: #7bdca7;
+}
+.method-delete {
+  background: var(--red-soft);
+  color: #f49498;
+}
+.method-patch,
+.method-put {
+  background: var(--amber-soft);
+  color: #f0b36a;
 }
 .effect-option:has(input:checked) {
   background: rgba(76, 144, 240, 0.06);
@@ -3615,4 +3629,17 @@ hr {
   color: var(--sx-muted);
   font-family: var(--font-mono);
   font-size: 10.5px;
+}
+
+/* QA corrections: keep filtered agent rows inside narrow 320px viewports. */
+@media (max-width: 380px) {
+  .filters-row .segmented {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .seg-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 0 6px;
+  }
 }

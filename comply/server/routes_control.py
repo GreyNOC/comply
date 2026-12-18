@@ -548,6 +548,15 @@ def audit_verify():
     return jsonify(result)
 
 
+def _csv_safe_cell(value: Any) -> Any:
+    """Neutralize spreadsheet formula prefixes to prevent CSV injection."""
+    if isinstance(value, str) and value:
+        stripped = value.lstrip()
+        if stripped[:1] in ("=", "+", "-", "@") or value[:1] in ("\t", "\r"):
+            return "'" + value
+    return value
+
+
 @control_bp.get("/audit/export")
 @control_api()
 def audit_export():
@@ -595,26 +604,25 @@ def audit_export():
             ]
         )
         for event in events:
-            writer.writerow(
-                [
-                    event.get("id"),
-                    event.get("ts"),
-                    event.get("event_type"),
-                    event.get("decision") or "",
-                    event.get("actor_type") or "",
-                    event.get("actor_id") or "",
-                    event.get("actor_name") or "",
-                    event.get("agent_id") or "",
-                    event.get("action") or "",
-                    event.get("resource") or "",
-                    event.get("reason") or "",
-                    event.get("request_id") or "",
-                    json.dumps(event.get("context"), sort_keys=True) if event.get("context") is not None else "",
-                    json.dumps(event.get("trace"), sort_keys=True) if event.get("trace") is not None else "",
-                    event.get("hash") or "",
-                    event.get("previous_hash") or "",
-                ]
-            )
+            row = [
+                event.get("id"),
+                event.get("ts"),
+                event.get("event_type"),
+                event.get("decision") or "",
+                event.get("actor_type") or "",
+                event.get("actor_id") or "",
+                event.get("actor_name") or "",
+                event.get("agent_id") or "",
+                event.get("action") or "",
+                event.get("resource") or "",
+                event.get("reason") or "",
+                event.get("request_id") or "",
+                json.dumps(event.get("context"), sort_keys=True) if event.get("context") is not None else "",
+                json.dumps(event.get("trace"), sort_keys=True) if event.get("trace") is not None else "",
+                event.get("hash") or "",
+                event.get("previous_hash") or "",
+            ]
+            writer.writerow([_csv_safe_cell(cell) for cell in row])
         payload = output.getvalue()
         mimetype = "text/csv; charset=utf-8"
         filename = f"comply-audit-{stamp}.csv"

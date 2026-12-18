@@ -465,6 +465,7 @@ class TestExecutionReporting:
         assert unknown.status_code == 404
 
         # Validation.
+        assert client.post("/v1/executions", json={"request_id": request_id, "status": "success"}, headers=bearer(finance)).status_code == 400
         assert client.post("/v1/executions", json={"request_id": request_id, "status": "success", "duration_ms": -1}, headers=bearer(finance)).status_code == 400
         assert client.post("/v1/executions", json={"request_id": request_id, "status": "weird", "duration_ms": 1}, headers=bearer(finance)).status_code == 400
 

@@ -90,7 +90,7 @@ The active console theme lives in **`comply/server/static/css/seshat-theme.css`*
 | `--sx-ink` | `#eef1f4` | Primary text |
 | `--sx-sub` | `#b4bbc5` | Secondary text |
 | `--sx-muted` | `#8f97a3` | Muted labels and metadata |
-| `--sx-faint` | `#737b87` | Faint metadata |
+| `--sx-faint` | `#99a1ae` | Faint metadata (WCAG AA-tuned; ≥5:1 on all Seshat surfaces) |
 | `--sx-blue` / `--sx-blue-deep` / `--sx-blue-ink` | `#4c90f0` / `#2d72d2` / `#8abbff` | Primary actions, links, focus, active rail bar |
 | `--sx-green` | `#3dba7a` | Allowed / success / online |
 | `--sx-amber` | `#ec9a3c` | Approval required / warning |

@@ -414,7 +414,7 @@ function openVerifyModal(result) {
             : `Verification failed at event #${esc(result.broken_at)}. ${esc(result.reason || "The chain no longer matches the recorded hashes.")}`
         }
       </p>
-      <div class="verify-meta">
+      <dl class="verify-meta">
         <div class="detail-row"><dt>Events checked</dt><dd>${fmtNumber(result.count || result.checked || 0)}</dd></div>
         <div class="detail-row">
           <dt>Head hash</dt>
@@ -427,7 +427,7 @@ function openVerifyModal(result) {
         </div>
         ${!valid ? `<div class="detail-row"><dt>Broken at</dt><dd>Event #${esc(result.broken_at)}</dd></div>` : ""}
         <div class="detail-row"><dt>Verified</dt><dd>${esc(fmtDateTime(new Date().toISOString()))}</dd></div>
-      </div>
+      </dl>
       <p class="hash-note" style="text-align:left; width:100%;">Each event includes the SHA-256 hash of the previous event. For stronger tamper evidence, periodically anchor the head hash in an external append-only system.</p>
     </div>
   `;

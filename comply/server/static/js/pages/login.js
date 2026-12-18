@@ -53,7 +53,7 @@ export function renderLogin(root, { onLogin }) {
   root.innerHTML = `
     <div class="login-view">
       <header class="login-bar sx-bar">
-        <a class="login-brand" href="/" aria-label="Comply">
+        <a class="login-brand" href="/">
           ${logoMark(24)}
           <span class="brand-word">Comply</span>
           <span class="brand-tag">Agent IAM</span>
@@ -63,7 +63,7 @@ export function renderLogin(root, { onLogin }) {
           <span class="login-bar-meta">Identity &amp; access for AI agents</span>
         </div>
       </header>
-      <div class="login-body">
+      <main class="login-body">
         <section class="login-hero" aria-label="About Comply">
           <div class="login-hero-inner">
             <div class="login-badge"><span class="pulse-dot"></span>Agent IAM · Control plane</div>
@@ -151,12 +151,12 @@ export function renderLogin(root, { onLogin }) {
             ${demoBox}
 
             <div class="login-foot">
-              <span>Comply v0.3.0</span>
+              <span>Comply v0.3.1</span>
               <span>${demoAccounts.length ? "Local demo workspace" : "Protected control plane"}</span>
             </div>
           </div>
         </section>
-      </div>
+      </main>
     </div>
   `;
 

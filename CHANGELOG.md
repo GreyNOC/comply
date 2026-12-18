@@ -2,6 +2,33 @@
 
 All notable changes to Comply are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.1] - 2026-12-18
+
+QA/QC patch release: accessibility remediation across the Seshat console, audit CSV export hardening, API contract corrections, and small operational fixes. No schema, auth, or authorization behavior changes.
+
+### Fixed
+
+- **Accessibility remediation (axe-core WCAG 2 A/AA + best-practice audit now reports zero violations)**:
+  - Raised `--sx-faint` to `#99a1ae` so small metadata text meets ≥4.5:1 contrast on all console surfaces; fixed method pills (`GET`/`DELETE`/`PATCH`/`PUT`), `.approval-expiry`, `.code-lang`, and audit-summary badges.
+  - Added the `<main>` landmark to the login screen; removed aria-label/text mismatches from brand links and the approval bell (dynamic label now `Pending approvals: N` and the visual badge is `aria-hidden`); added an accessible name to the collapsed mobile API & SDK link.
+  - Corrected heading order (policy and role cards now `h2`; empty states now `h2`), replaced the verification modal's invalid `dt`/`dd` wrapper with `<dl>`, and scoped `.audit-summary-copy p` so it no longer overrides badge colors.
+  - Implemented proper ARIA tabs for the Developers quickstart (`role="tab"`, `aria-selected`, roving tabindex, `role="tabpanel"`, ArrowLeft/ArrowRight/Home/End keyboard support) and `aria-expanded`/Escape handling for the mobile navigation toggle.
+- **Audit CSV export hardening**: string cells starting with `=`, `+`, `-`, `@`, tab, or carriage return (or those characters after leading whitespace) are prefixed with `'`, neutralizing spreadsheet formula injection while leaving JSON exports unchanged.
+- **Narrow-viewport layout**: agent status segmented filters now wrap below 380px, removing horizontal overflow at 320px.
+- **Font MIME type**: `.woff2` is registered as `font/woff2` at startup so bundled IBM Plex fonts are served with the correct Content-Type in slim containers that lack `/etc/mime.types`.
+- **Login rate limiting**: `429` responses now include a standard `Retry-After` header.
+- **API contract alignment**: OpenAPI and the API reference now list `duration_ms` as required on `POST /v1/executions`, and clarify that explicit `ttl_seconds` values above the effective cap are rejected with `400 ttl_exceeds_max` (they are not silently clamped).
+- **Regression tests**: added tests for CSV formula neutralization, execution duration validation, `Retry-After`, WOFF2 Content-Type, and console accessibility markup.
+
+### Verification
+
+- Automated suite: **123 tests pass** from the repository and from the extracted source distribution.
+- Static checks: `pyflakes`, `compileall`, Node ES-module syntax checks, OpenAPI 3.1 validation, Markdown links — all clean.
+- Live API QA: **131/131 checks passed** (auth/CSRF/RBAC, agent lifecycle, token rotation/revocation, JWKS/offline JWT verification, policies, approvals, delegation, rate limits, simulator, audit exports, lockdown, error handling, `/readyz` failure/recovery); concurrent approval consumption confirmed single-use.
+- Browser QA: **51/51 functional flows passed** (login errors/demo prefill, agent registration + one-time key copy + suspend/resume, policy create/toggle/edit/delete, role create/edit/delete, workspace/team settings + duplicate error, developer tabs/copy, audit verify/search/detail/CSV download, viewer read-only UI, approval approve/deny, typed lockdown confirmation + locked login notice + unlock, mobile nav, 320px overflow, logout) with no unexpected console/network errors.
+- Accessibility: **axe-core 0 violations** on login, locked login, all console routes, drawers, confirm modal, audit verification modal, viewer read-only views, and the mobile menu; keyboard focus trap/Escape/arrow-key tab behavior and visible focus outlines verified.
+- Security/packaging/container checks repeated for the patch release (gitleaks, Semgrep, `pip-audit --strict`, wheel/sdist + `twine check`, sdist tests, clean-venv wheel smoke, CycloneDX SBOM, non-root gunicorn container smoke including `font/woff2`).
+
 ## [0.3.0] - 2026-12-18
 
 Seshat-style console redesign: Comply now uses the dark technical visual system of GreyNOC's [Seshat OSINT app](https://chat.grey-noc.com/osint) while keeping Comply's owl identity and full functionality.
@@ -122,6 +149,7 @@ Initial public release of Comply — identity and access management for AI agent
 
 - Comply `0.1.0` is a single-node, SQLite-backed control plane with local operator accounts. See [docs/security.md](docs/security.md) for the threat model, production checklist, and known limitations.
 
+[0.3.1]: https://github.com/GreyNOC/comply/releases/tag/v0.3.1
 [0.3.0]: https://github.com/GreyNOC/comply/releases/tag/v0.3.0
 [0.2.0]: https://github.com/GreyNOC/comply/releases/tag/v0.2.0
 [0.1.0]: https://github.com/GreyNOC/comply/releases/tag/v0.1.0

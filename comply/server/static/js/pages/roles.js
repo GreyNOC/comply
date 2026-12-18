@@ -61,10 +61,10 @@ function roleCard(role, index, meta) {
       <div class="role-card-head">
         <span class="role-icon ri-${index % 6}">${icon(roleIconName(role, index), 18)}</span>
         <div class="role-card-title">
-          <h3>
+          <h2>
             ${esc(role.name)}
             ${role.builtin ? '<span class="badge badge-neutral">Built-in</span>' : '<span class="badge badge-violet">Custom</span>'}
-          </h3>
+          </h2>
           <div class="role-usage">${icon("users", 13)} ${assigned ? `Used by ${assigned} agent${assigned === 1 ? "" : "s"}` : "Not assigned yet"}</div>
         </div>
       </div>

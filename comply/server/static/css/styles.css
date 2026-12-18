@@ -4456,7 +4456,7 @@ tr.clickable:hover .agent-name-link,
   min-width: 0;
   flex: 1;
 }
-.role-card-title h3 {
+.role-card-title h2 {
   font-size: 14.5px;
   font-weight: 600;
   letter-spacing: -0.015em;

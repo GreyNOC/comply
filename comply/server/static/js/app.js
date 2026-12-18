@@ -76,6 +76,12 @@ function updateShellBadges() {
     bellBadge.textContent = pendingText;
     bellBadge.classList.toggle("hidden", pending <= 0);
   }
+  const bellButton = document.getElementById("topbar-bell");
+  if (bellButton) {
+    const bellLabel = pending > 0 ? `Pending approvals: ${pending}` : "Pending approvals";
+    bellButton.setAttribute("aria-label", bellLabel);
+    bellButton.setAttribute("title", bellLabel);
+  }
   const agentsCount = state.meta?.agents?.length;
   const navAgents = document.getElementById("nav-agents-count");
   if (navAgents) {
@@ -203,11 +209,20 @@ function bindShellEvents() {
   const shell = root.querySelector(".app-shell");
   if (!shell) return;
 
+  const sidebarToggle = shell.querySelector("#mobile-menu-btn");
+  const setSidebar = (open) => {
+    shell.classList.toggle("sidebar-open", open);
+    sidebarToggle?.setAttribute("aria-expanded", open ? "true" : "false");
+    sidebarToggle?.setAttribute("aria-label", open ? "Close navigation" : "Open navigation");
+  };
   shell.querySelector("#logout-btn")?.addEventListener("click", handleLogout);
-  shell.querySelector("#mobile-menu-btn")?.addEventListener("click", () => shell.classList.add("sidebar-open"));
-  shell.querySelector("#sidebar-scrim")?.addEventListener("click", () => shell.classList.remove("sidebar-open"));
+  sidebarToggle?.addEventListener("click", () => setSidebar(!shell.classList.contains("sidebar-open")));
+  shell.querySelector("#sidebar-scrim")?.addEventListener("click", () => setSidebar(false));
   shell.querySelectorAll(".nav-item").forEach((link) => {
-    link.addEventListener("click", () => shell.classList.remove("sidebar-open"));
+    link.addEventListener("click", () => setSidebar(false));
+  });
+  shell.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && shell.classList.contains("sidebar-open")) setSidebar(false);
   });
   shell.querySelector("#topbar-bell")?.addEventListener("click", () => {
     if (window.location.hash === "#/approvals") handleRoute();
@@ -227,8 +242,8 @@ async function startShell() {
   root.innerHTML = `
     <div class="app-shell sx-app">
       <header class="topbar sx-bar">
-        <button class="icon-btn mobile-menu" id="mobile-menu-btn" type="button" aria-label="Open navigation">${icon("menu", 19)}</button>
-        <a class="brand" href="#/overview" aria-label="Comply home">
+        <button class="icon-btn mobile-menu" id="mobile-menu-btn" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primary-nav">${icon("menu", 19)}</button>
+        <a class="brand" href="#/overview">
           ${logoMark(24)}
           <span class="brand-word">Comply</span>
           <span class="brand-tag">Agent IAM</span>
@@ -240,10 +255,10 @@ async function startShell() {
           <strong id="topbar-page">Overview</strong>
         </div>
         <div class="topbar-right">
-          <a class="topbar-link" href="#/developers">${icon("terminal", 15)}<span>API &amp; SDK</span></a>
+          <a class="topbar-link" href="#/developers" aria-label="API &amp; SDK">${icon("terminal", 15)}<span>API &amp; SDK</span></a>
           <button class="icon-btn" id="topbar-bell" type="button" title="Pending approvals" aria-label="Pending approvals">
             ${icon("bell", 18)}
-            <span class="bell-dot hidden" id="topbar-bell-badge">0</span>
+            <span class="bell-dot hidden" id="topbar-bell-badge" aria-hidden="true">0</span>
           </button>
           <div class="topbar-user" title="${esc(user.email)} · ${esc(roleLabel(user.role))}">
             ${avatar(user.name, "sm")}
@@ -254,7 +269,7 @@ async function startShell() {
         </div>
       </header>
       <div class="shell-body">
-        <aside class="sidebar" aria-label="Primary navigation">
+        <aside class="sidebar" id="primary-nav" aria-label="Primary navigation">
           <div class="sidebar-top">
             <nav class="nav">
               <div class="nav-label">Monitor</div>
@@ -277,7 +292,7 @@ async function startShell() {
                 <span>Ed25519 signed tokens</span>
               </div>
             </div>
-            <div class="sidebar-mode">Agent IAM · v0.3.0</div>
+            <div class="sidebar-mode">Agent IAM · v0.3.1</div>
           </div>
         </aside>
         <div class="sidebar-scrim" id="sidebar-scrim" aria-hidden="true"></div>

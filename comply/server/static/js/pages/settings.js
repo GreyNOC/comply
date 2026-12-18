@@ -237,7 +237,7 @@ export async function render(container, ctx) {
                 <span class="kv-label">Reset demo</span>
                 <span class="kv-value copy-value"><code class="mono" style="font-size:11px;">comply reset --demo --yes</code><button class="copy-mini" type="button" data-copy="comply reset --demo --yes" data-copy-message="Command copied" aria-label="Copy reset command">${icon("copy", 12)}</button></span>
               </div>
-              <div class="kv-row"><span class="kv-label">Control plane</span><span class="kv-value mono">Comply v${esc(system.version || "0.3.0")}</span></div>
+              <div class="kv-row"><span class="kv-label">Control plane</span><span class="kv-value mono">Comply v${esc(system.version || "0.3.1")}</span></div>
             </div>
           </section>
         </div>

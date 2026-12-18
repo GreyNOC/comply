@@ -84,6 +84,7 @@ def test_login_limiter_blocks_after_repeated_failures(app, client):
     blocked = client.post("/api/auth/login", json=bad, headers={"X-CSRF-Token": csrf})
     assert blocked.status_code == 429
     assert blocked.get_json()["code"] == "rate_limited"
+    assert blocked.headers["Retry-After"] == "60"
     # A successful login from another client clears nothing global except its own key.
     app.extensions["login_limiter"] = LoginLimiter()
 
