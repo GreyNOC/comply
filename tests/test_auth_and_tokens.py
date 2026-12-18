@@ -101,6 +101,46 @@ def test_login_limiter_bounds_tracked_keys():
     assert limiter.is_blocked("10.0.0.19:user19@example.com") is True
 
 
+def test_login_rejects_oversized_credentials(client):
+    csrf = client.get("/api/auth/session").get_json()["csrf_token"]
+    for email, password in (("a" * 255 + "@example.com", "x"), ("admin@northstar.ai", "x" * 1025)):
+        response = client.post(
+            "/api/auth/login",
+            json={"email": email, "password": password},
+            headers={"X-CSRF-Token": csrf},
+        )
+        assert response.status_code == 400
+        assert response.get_json()["code"] == "validation_error"
+
+
+def test_login_verifies_password_outside_write_transaction(app, client, monkeypatch):
+    import sqlite3
+
+    from comply.server import routes_control
+
+    real_verify = routes_control.verify_password
+    lock_state = {"checked": False, "free": False}
+
+    def spy(password_hash, password):
+        probe = sqlite3.connect(app.extensions["comply_db"].path, timeout=0.1, isolation_level=None)
+        try:
+            probe.execute("PRAGMA busy_timeout = 50")
+            try:
+                probe.execute("BEGIN IMMEDIATE")
+                lock_state["free"] = True
+                probe.execute("ROLLBACK")
+            except sqlite3.OperationalError:
+                lock_state["free"] = False
+        finally:
+            probe.close()
+        lock_state["checked"] = True
+        return real_verify(password_hash, password)
+
+    monkeypatch.setattr(routes_control, "verify_password", spy)
+    login(client, ADMIN)
+    assert lock_state == {"checked": True, "free": True}
+
+
 def test_login_does_not_leak_password_hashes(client):
     response = client.get("/api/auth/session")
     csrf = response.get_json()["csrf_token"]

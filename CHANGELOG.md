@@ -2,6 +2,24 @@
 
 All notable changes to Comply are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.3] - 2026-12-18
+
+Third QA/QC patch: authentication concurrency and input bounds, literal audit search semantics, and health endpoint cache policy.
+
+### Security / hardening
+
+- **Login input bounds:** console sign-in rejects emails longer than 254 characters and passwords longer than 1024 characters with `400 validation_error`, preventing oversized rate-limiter keys and expensive scrypt work on arbitrarily large credentials.
+- **Password verification outside the SQLite write transaction:** login now reads the password hash in a read-only query, verifies scrypt outside any transaction, and only opens a `BEGIN IMMEDIATE` write transaction for the successful last-login update and audit event. Slow password checks no longer block agent authorization or other control-plane writes.
+- **Audit search treats LIKE metacharacters literally:** `GET /api/audit?q=…` and audit exports now escape `%`, `_`, and `\\` with a SQL `ESCAPE '\\'` clause, so search terms such as `100%` or `Alpha_100%` match only literal occurrences instead of acting as wildcards across every event.
+- **Health endpoint caching:** `GET /healthz` now returns `Cache-Control: no-store` (matching `/readyz` and API responses) so proxies do not cache liveness/version responses.
+
+### Verification
+
+- Automated suite: **135 tests pass** (3 new regression tests covering oversized login credentials, write-lock freedom during password verification, and literal audit wildcard search, plus a `/healthz` cache assertion).
+- Static checks: `pyflakes`, `compileall`, Node ES-module syntax, OpenAPI 3.1 validation, and Markdown link checks clean.
+- Live API probes: oversized credentials return `400`; `/healthz` returns `Cache-Control: no-store`; literal `%`/`_` audit searches no longer return all events; concurrent login + authorization probes complete without lock errors.
+- Packaging/security/container verification repeated for the release.
+
 ## [0.3.2] - 2026-12-18
 
 Second QA/QC hardening pass: non-finite numeric input rejection and guardrail fail-safe enforcement, token scope validation, bounded login-limiter state, approvals tab accessibility, and simulator/trace contrast fixes.
@@ -173,6 +191,7 @@ Initial public release of Comply — identity and access management for AI agent
 
 - Comply `0.1.0` is a single-node, SQLite-backed control plane with local operator accounts. See [docs/security.md](docs/security.md) for the threat model, production checklist, and known limitations.
 
+[0.3.3]: https://github.com/GreyNOC/comply/releases/tag/v0.3.3
 [0.3.2]: https://github.com/GreyNOC/comply/releases/tag/v0.3.2
 [0.3.1]: https://github.com/GreyNOC/comply/releases/tag/v0.3.1
 [0.3.0]: https://github.com/GreyNOC/comply/releases/tag/v0.3.0

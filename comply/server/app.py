@@ -119,7 +119,7 @@ def create_app(config: dict[str, Any] | None = None) -> Flask:
 
     @app.get("/healthz")
     def healthz():
-        return jsonify(
+        response = jsonify(
             {
                 "status": "ok",
                 "service": "Comply",
@@ -127,6 +127,8 @@ def create_app(config: dict[str, Any] | None = None) -> Flask:
                 "time": now_iso(),
             }
         )
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     @app.get("/readyz")
     def readyz():

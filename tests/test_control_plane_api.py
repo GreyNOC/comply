@@ -583,6 +583,43 @@ def test_audit_filters_pagination_and_exports(admin):
     assert client.get("/api/audit/export?format=xml", headers=headers).status_code == 400
 
 
+def test_audit_search_treats_like_wildcards_literally(admin):
+    client, headers = admin
+    first = client.post(
+        "/api/agents",
+        json={"name": "Alpha_100% QA", "owner_name": "QA", "owner_email": "qa@example.com"},
+        headers=headers,
+    )
+    second = client.post(
+        "/api/agents",
+        json={"name": "AlphaX1000 QA", "owner_name": "QA", "owner_email": "qa@example.com"},
+        headers=headers,
+    )
+    assert first.status_code == 201 and second.status_code == 201
+    literal = client.get(
+        "/api/audit",
+        query_string={"q": "Alpha_100%", "range": "all", "limit": 50},
+        headers=headers,
+    ).get_json()
+    assert literal["total"] == 1
+    assert "Alpha_100% QA" in json.dumps(literal["events"])
+    all_total = client.get("/api/audit?range=all&limit=1", headers=headers).get_json()["total"]
+    percent_only = client.get(
+        "/api/audit",
+        query_string={"q": "%", "range": "all", "limit": 1},
+        headers=headers,
+    ).get_json()
+    assert percent_only["total"] < all_total
+    # "100%" must not match "AlphaX1000 QA" via an unescaped percent wildcard.
+    literal_percent = client.get(
+        "/api/audit",
+        query_string={"q": "100%", "range": "all", "limit": 50},
+        headers=headers,
+    ).get_json()
+    assert literal_percent["total"] == 1
+    assert "Alpha_100% QA" in json.dumps(literal_percent["events"])
+
+
 def test_audit_csv_export_neutralizes_spreadsheet_formulas(admin):
     client, headers = admin
     created = client.post(
@@ -732,6 +769,7 @@ def test_health_static_spa_and_security_headers(client):
     assert "Referrer-Policy" in index.headers
     assert "Permissions-Policy" in index.headers
     assert "Strict-Transport-Security" not in index.headers
+    assert health.headers["Cache-Control"] == "no-store"
 
     js = client.get("/static/js/app.js")
     assert js.status_code == 200

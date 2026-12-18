@@ -219,6 +219,8 @@ def auth_login():
     if not isinstance(email, str) or not isinstance(password, str) or not email.strip() or not password:
         raise ApiError("Email and password are required", status=400, code="validation_error")
     email = email.strip().lower()
+    if len(email) > 254 or len(password) > 1024:
+        raise ApiError("Email or password is too long", status=400, code="validation_error")
     limiter: LoginLimiter = current_app.extensions["login_limiter"]
     limiter_key = f"{request.remote_addr or 'unknown'}:{email}"
     if limiter.is_blocked(limiter_key):
@@ -228,12 +230,23 @@ def auth_login():
             code="rate_limited",
             extra={"retry_after_seconds": limiter.window_seconds},
         )
+    # Verify the scrypt password hash outside any SQLite write transaction so
+    # slow password checks never hold the database write lock.
+    with _db().read() as conn:
+        lookup = load_user_by_email(conn, email)
+        password_hash = lookup["password_hash"] if lookup else None
+    if not verify_password(password_hash, password):
+        limiter.record_failure(limiter_key)
+        raise ApiError("Invalid email or password", status=401, code="invalid_credentials")
+    limiter.reset(limiter_key)
+    user = lookup
+    if not user:
+        raise ApiError("Invalid email or password", status=401, code="invalid_credentials")
     with _db().tx() as conn:
-        user = load_user_by_email(conn, email)
-        if not verify_password(user["password_hash"] if user else None, password):
+        updated = load_user_by_id(conn, user["id"])
+        if not updated:
             limiter.record_failure(limiter_key)
             raise ApiError("Invalid email or password", status=401, code="invalid_credentials")
-        limiter.reset(limiter_key)
         now = now_iso()
         conn.execute("UPDATE users SET last_login_at = ? WHERE id = ?", (now, user["id"]))
         updated = load_user_by_id(conn, user["id"])

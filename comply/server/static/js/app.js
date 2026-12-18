@@ -292,7 +292,7 @@ async function startShell() {
                 <span>Ed25519 signed tokens</span>
               </div>
             </div>
-            <div class="sidebar-mode">Agent IAM · v0.3.2</div>
+            <div class="sidebar-mode">Agent IAM · v0.3.3</div>
           </div>
         </aside>
         <div class="sidebar-scrim" id="sidebar-scrim" aria-hidden="true"></div>

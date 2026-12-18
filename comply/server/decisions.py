@@ -819,12 +819,14 @@ def _build_audit_filters(filters: dict[str, Any]) -> tuple[str, list[Any]]:
     params: list[Any] = []
     q = str(filters.get("q") or "").strip()
     if q:
-        like = f"%{q}%"
+        escaped_q = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        like = f"%{escaped_q}%"
+        like_expr = "LIKE ? ESCAPE '\\'"
         clauses.append(
             "("
-            "COALESCE(actor_name,'') LIKE ? OR COALESCE(action,'') LIKE ? OR COALESCE(resource,'') LIKE ? "
-            "OR COALESCE(reason,'') LIKE ? OR event_type LIKE ? OR COALESCE(agent_id,'') LIKE ? "
-            "OR COALESCE(request_id,'') LIKE ? OR COALESCE(decision,'') LIKE ?"
+            f"COALESCE(actor_name,'') {like_expr} OR COALESCE(action,'') {like_expr} OR COALESCE(resource,'') {like_expr} "
+            f"OR COALESCE(reason,'') {like_expr} OR event_type {like_expr} OR COALESCE(agent_id,'') {like_expr} "
+            f"OR COALESCE(request_id,'') {like_expr} OR COALESCE(decision,'') {like_expr}"
             ")"
         )
         params.extend([like] * 8)
