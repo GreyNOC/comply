@@ -15,6 +15,7 @@ from comply import (
     ApprovalTimeout,
     AuthenticationError,
     Comply,
+    ComplyRequestError,
     ControlPlaneUnavailable,
     PolicyDenied,
 )
@@ -40,6 +41,65 @@ def test_sdk_requires_credentials():
     with pytest.raises(AuthenticationError) as exc:
         Comply(base_url="http://localhost:8420")
     assert exc.value.code == "missing_credentials"
+
+
+def test_sdk_rejects_unsafe_base_urls():
+    for url in ("file:///etc/passwd", "ftp://example.com", "http://", "http://example.com?x=1", "http://example.com/#x", "http://exa mple.com"):
+        with pytest.raises(ValueError):
+            Comply(base_url=url, api_key="cmp_sk_test")
+
+
+def test_sdk_refuses_redirects_without_forwarding_credentials():
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    captured = []
+
+    class Capture(BaseHTTPRequestHandler):
+        def _capture(self):
+            captured.append({"path": self.path, "headers": {k.lower(): v for k, v in self.headers.items()}})
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        do_GET = _capture
+        do_POST = _capture
+
+        def log_message(self, *args):
+            return
+
+    class Redirect(BaseHTTPRequestHandler):
+        def _redirect(self):
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{capture_server.server_port}/leak")
+            self.end_headers()
+
+        do_GET = _redirect
+        do_POST = _redirect
+
+        def log_message(self, *args):
+            return
+
+    capture_server = ThreadingHTTPServer(("127.0.0.1", 0), Capture)
+    redirect_server = ThreadingHTTPServer(("127.0.0.1", 0), Redirect)
+    for server in (capture_server, redirect_server):
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        redirect_url = f"http://127.0.0.1:{redirect_server.server_port}"
+        key_client = Comply(base_url=redirect_url, api_key=DEMO_AGENT_KEYS["agt_finance_ops"])
+        with pytest.raises(ComplyRequestError) as key_exc:
+            key_client.me()
+        assert key_exc.value.code == "unexpected_redirect"
+        assert key_exc.value.status == 302
+        token_client = Comply(base_url=redirect_url, token="delegated-secret-token")
+        with pytest.raises(ComplyRequestError) as token_exc:
+            token_client.me()
+        assert token_exc.value.code == "unexpected_redirect"
+        assert captured == []
+    finally:
+        for server in (capture_server, redirect_server):
+            server.shutdown()
+            server.server_close()
 
 
 def test_sdk_tool_allow_deny_auto_context_and_audit(app, live_server):

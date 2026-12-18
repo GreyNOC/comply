@@ -68,6 +68,7 @@ Out of scope for the single-node design:
 - Request body limit 1 MB (`413 payload_too_large`).
 - API JSON errors never include tracebacks; unexpected errors return a generic 500 envelope.
 - Frontend rendering uses an `esc()` helper on all dynamic values; inline event handlers are absent (CSP-compatible); copy buttons use `data-copy` attributes; lockdown banner text is injected with `textContent`.
+- The Python SDK accepts only `http://`/`https://` base URLs without query/fragment and refuses HTTP redirects instead of following them, so API keys and bearer tokens are never forwarded to a redirect destination.
 - Static file serving uses `send_from_directory` (path traversal safe); `/readyz` checks DB, schema version, and signing-key presence without exposing details beyond readiness.
 - Backup archives restrict members to an allow-list, verify SHA-256 checksums, SQLite integrity, and audit-chain proof, and are created with `0600` permissions.
 

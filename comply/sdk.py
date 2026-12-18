@@ -54,6 +54,16 @@ class _HttpError(Exception):
         self.reason = reason
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Refuse redirects so credentials are never forwarded to another location."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirectHandler())
+
+
 @dataclass
 class Decision:
     """Result of an authorization request."""
@@ -127,6 +137,15 @@ class Comply:
     ):
         self.api_key = api_key or os.environ.get("COMPLY_API_KEY") or os.environ.get("COMPLY_AGENT_KEY")
         self.base_url = (base_url or os.environ.get("COMPLY_URL") or DEFAULT_BASE_URL).rstrip("/")
+        parsed_base = urllib.parse.urlsplit(self.base_url)
+        if (
+            parsed_base.scheme not in ("http", "https")
+            or not parsed_base.netloc
+            or parsed_base.query
+            or parsed_base.fragment
+            or any(ch.isspace() for ch in self.base_url)
+        ):
+            raise ValueError("base_url must be an http:// or https:// URL without query or fragment")
         self.scopes = list(scopes) if scopes is not None else None
         self.ttl_seconds = int(ttl_seconds) if ttl_seconds is not None else None
         self.purpose = purpose or "agent-sdk"
@@ -223,7 +242,7 @@ class Comply:
         url = self.base_url + path
         headers = {
             "Accept": "application/json",
-            "User-Agent": "comply-sdk/0.3.4",
+            "User-Agent": "comply-sdk/0.3.5",
         }
         data: bytes | None = None
         if body is not None:
@@ -234,11 +253,22 @@ class Comply:
         elif token:
             headers["Authorization"] = f"Bearer {token}"
 
+
         request = urllib.request.Request(url, data=data, headers=headers, method=method)
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            with _OPENER.open(request, timeout=self.timeout) as response:
                 raw = response.read()
         except urllib.error.HTTPError as exc:
+            if 300 <= exc.code < 400:
+                exc.close()
+                raise _HttpError(
+                    exc.code,
+                    {
+                        "error": "Comply refused to follow an HTTP redirect; configure base_url with the final control-plane URL.",
+                        "code": "unexpected_redirect",
+                    },
+                    str(exc.reason),
+                ) from None
             raw = exc.read()
             try:
                 payload = json.loads(raw.decode("utf-8")) if raw else {}

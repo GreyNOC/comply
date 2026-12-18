@@ -28,7 +28,7 @@ comply = Comply(
 )
 ```
 
-No `base_url`/`api_key` are needed if `COMPLY_URL` and `COMPLY_API_KEY` are set:
+`base_url` must be an `http://` or `https://` URL without query or fragment, and the SDK refuses HTTP redirects rather than forwarding credentials to another location. No `base_url`/`api_key` are needed if `COMPLY_URL` and `COMPLY_API_KEY` are set:
 
 ```python
 comply = Comply.from_env()

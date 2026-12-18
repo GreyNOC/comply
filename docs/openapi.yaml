@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Comply Agent API
-  version: 0.3.4
+  version: 0.3.5
   summary: Machine-readable contract for the agent-facing Comply API.
   description: |
     Short-lived Ed25519 credentials, policy authorization, human approvals,
@@ -331,7 +331,7 @@ components:
           const: Comply
         version:
           type: string
-          example: 0.3.4
+          example: 0.3.5
         time:
           type: string
           format: date-time
@@ -414,6 +414,9 @@ components:
           maxItems: 60
           items:
             type: string
+            maxLength: 80
+            pattern: '^(\*|[a-z0-9_.*-]+(?::[a-z0-9_.*-]+)+)$'
+            description: Action pattern (resource:action, wildcard forms, or *); invalid or >80-character scopes return 400 scope_invalid.
           description: Optional subset of the agent's potential scopes.
           example: [payments:charge, payments:read]
         ttl_seconds:
@@ -496,6 +499,9 @@ components:
           maxItems: 60
           items:
             type: string
+            maxLength: 80
+            pattern: '^(\*|[a-z0-9_.*-]+(?::[a-z0-9_.*-]+)+)$'
+            description: Action pattern (resource:action, wildcard forms, or *); invalid or >80-character scopes return 400 scope_invalid.
           example: [web:search]
         ttl_seconds:
           type: integer
@@ -512,7 +518,9 @@ components:
       properties:
         action:
           type: string
-          description: Concrete `resource:action`; wildcards are rejected.
+          maxLength: 80
+          pattern: '^[a-z0-9_.-]+(?::[a-z0-9_.-]+)+$'
+          description: Concrete `resource:action` (≤80 characters); wildcards are rejected.
           example: payments:charge
         resource:
           type: string

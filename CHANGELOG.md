@@ -2,6 +2,22 @@
 
 All notable changes to Comply are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.5] - 2026-12-18
+
+Fifth QA/QC patch: SDK redirect and base-URL credential protection, OpenAPI compliance alignment for scopes/actions, and final end-to-end regression.
+
+### Security / hardening
+
+- **SDK refuses HTTP redirects:** the Python SDK previously used `urllib.request.urlopen`, which automatically followed `301/302/303/307/308` redirects and forwarded `Authorization: Bearer …` and `X-Comply-Key` headers to the redirect destination (verified against a local capture server). The SDK now uses a no-redirect opener, fails closed with `ComplyRequestError` (`code=unexpected_redirect`, status 3xx), and never contacts the redirect target.
+- **SDK base-URL validation:** `Comply(base_url=…)` accepts only `http://`/`https://` URLs with a host and rejects `file://`, `ftp://`, credentials-free/empty hosts, embedded whitespace, query strings, and fragments before any request is made.
+- **OpenAPI contract alignment:** `TokenRequest.scopes` and `DelegateRequest.scopes` items now document the 80-character limit and action-pattern regex enforced by the server (`400 scope_invalid`); `AuthorizeRequest.action` documents the concrete `resource:action` pattern and 80-character limit. `docs/security.md`, `docs/api-reference.md`, and `docs/integrating-agents.md` document the limits and SDK transport protections.
+
+### Verification
+
+- Automated suite: **137 tests pass** (2 new SDK tests: unsafe base URLs rejected; redirect server never receives API key or bearer token; total from repo and sdist).
+- Live API and browser regression: health/ready 0.3.5, non-finite/scope validation, concurrent login + authorization load with audit chain intact, session-recovery/focus/XSS browser probe, full axe sweep, and responsive layout matrix at 320/390/768/1440px.
+- Static checks (`pyflakes`, `compileall`, Node syntax, OpenAPI 3.1, Markdown links), gitleaks, Semgrep, `pip-audit --strict`, packaging (`twine check`, sdist tests, wheel smoke, CycloneDX SBOM), and container smoke repeated for the release.
+
 ## [0.3.4] - 2026-12-18
 
 Fourth QA/QC patch: console session-recovery and overlay accessibility fixes after browser-level probing, plus stored-XSS escape verification across all views.
@@ -208,6 +224,7 @@ Initial public release of Comply — identity and access management for AI agent
 
 - Comply `0.1.0` is a single-node, SQLite-backed control plane with local operator accounts. See [docs/security.md](docs/security.md) for the threat model, production checklist, and known limitations.
 
+[0.3.5]: https://github.com/GreyNOC/comply/releases/tag/v0.3.5
 [0.3.4]: https://github.com/GreyNOC/comply/releases/tag/v0.3.4
 [0.3.3]: https://github.com/GreyNOC/comply/releases/tag/v0.3.3
 [0.3.2]: https://github.com/GreyNOC/comply/releases/tag/v0.3.2

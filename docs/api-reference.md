@@ -26,7 +26,7 @@ Exchange an agent API key for a short-lived Ed25519-signed JWT.
 }
 ```
 
-- `scopes` / `scope` — optional subset of the agent's potential scopes. Wildcards are only granted if literally held by the agent as a pattern (or if it holds `*`). Omit to receive all potential scopes.
+- `scopes` / `scope` — optional subset of the agent's potential scopes. Each scope must be a valid action pattern (`resource:action`, wildcard forms, or `*`) of at most 80 characters; malformed or oversized scopes return `400 scope_invalid`. Wildcards are only granted if literally held by the agent as a pattern (or if it holds `*`). Omit to receive all potential scopes.
 - `ttl_seconds` — optional; default is the workspace default TTL, capped by `min(agent.max_token_ttl_seconds, workspace.max_token_ttl_minutes × 60)`. An explicit value above that cap is rejected with `400 ttl_exceeds_max`.
 - `purpose` — optional free text stored on the token audit event.
 
@@ -270,7 +270,7 @@ Each approval includes `agent`, parsed `context`, `policy_ids`, timestamps, `dec
 
 ### Health and web console assets
 
-- `GET /healthz` → `{ "status": "ok", "service": "Comply", "version": "0.3.4", "time": "…" }` (liveness/version; `Cache-Control: no-store`).
+- `GET /healthz` → `{ "status": "ok", "service": "Comply", "version": "0.3.5", "time": "…" }` (liveness/version; `Cache-Control: no-store`).
 - `GET /readyz` → `200 {"status":"ready","checks":{"database":"ok","schema_version":"1","signing_key":"ok"}}` when ready; `503` with `"status":"not_ready"` if the database/schema or signing key is unavailable. `Cache-Control: no-store`.
 - `GET /manifest.webmanifest` → PWA manifest (`application/manifest+json`) referencing the Comply owl 192px, 512px, and maskable icons.
 - `GET /favicon.ico`, `GET /apple-touch-icon.png`, `GET /static/favicon.svg` → GreyNOC owl icon variants; `GET /static/owl-white.png` and `/static/owl-ink.png` serve the white and ink owl marks used by the console.
