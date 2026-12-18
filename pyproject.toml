@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "comply-iam"
-version = "0.2.0"
+version = "0.3.0"
 description = "Identity and access management for AI agents: short-lived credentials, policy guardrails, human approvals, and tamper-evident audit trails."
 readme = "README.md"
 requires-python = ">=3.11"

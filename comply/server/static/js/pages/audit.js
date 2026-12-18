@@ -1,7 +1,7 @@
 // Audit log explorer: filters, paginated hash-chained events, detail drawer, exports, and chain verification.
 
 import { api, loadMeta } from "../api.js";
-import { icon, logoMarkInk } from "../icons.js";
+import { icon, logoMark } from "../icons.js";
 import {
   activityIconClass,
   auditDecisionBadge,
@@ -168,7 +168,7 @@ export async function render(container, ctx) {
   function actorCell(event) {
     const actorType = event.actor_type || "system";
     if (actorType === "system") {
-      return `<div class="actor-cell"><span class="system-chip">${logoMarkInk(22)}<span>${esc(event.actor_name || "Comply")}</span></span></div>`;
+      return `<div class="actor-cell"><span class="system-chip">${logoMark(22)}<span>${esc(event.actor_name || "Comply")}</span></span></div>`;
     }
     const isAgent = actorType === "agent";
     return `

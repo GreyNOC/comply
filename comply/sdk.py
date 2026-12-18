@@ -223,7 +223,7 @@ class Comply:
         url = self.base_url + path
         headers = {
             "Accept": "application/json",
-            "User-Agent": "comply-sdk/0.2.0",
+            "User-Agent": "comply-sdk/0.3.0",
         }
         data: bytes | None = None
         if body is not None:

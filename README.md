@@ -18,7 +18,7 @@
 
 Comply is a local-first IAM framework for companies and labs deploying autonomous agents. It is designed to be adopted incrementally: register an agent, wrap a tool with `@comply.tool(...)`, and get deny-by-default authorization and auditability in minutes. As your agent fleet grows, add roles, context-aware guardrails, approval gates, delegation, emergency lockdown, and validated operational backups.
 
-Current release line: **v0.2.0** — see [GitHub Releases](https://github.com/GreyNOC/comply/releases) and the [changelog](CHANGELOG.md).
+Current release line: **v0.3.0** — a full Seshat-style dark console redesign matching GreyNOC's [Seshat OSINT app](https://chat.grey-noc.com/osint). See [GitHub Releases](https://github.com/GreyNOC/comply/releases) and the [changelog](CHANGELOG.md).
 
 ---
 
@@ -114,7 +114,7 @@ python3 -m comply demo --wait
 ```bash
 python3 -m pip install -e ".[dev]"   # adds the `comply` console script
 comply --version
-make test                            # 120 automated tests
+make test                            # 121 automated tests
 ```
 
 All commands in the docs work with `python3 -m comply ...` even without installing. Prebuilt wheels, source distributions, checksums, and brand assets are attached to [GitHub Releases](https://github.com/GreyNOC/comply/releases).
@@ -204,13 +204,19 @@ Full schema, operators, and fail-safe semantics are in [`docs/policies.md`](docs
 
 ## Inside the console
 
-| Policies & live simulator | Human approval inbox |
-| --- | --- |
-| ![Policies](docs/screenshots/policies.png) | ![Approvals](docs/screenshots/approvals.png) |
+The console uses **GreyNOC's Seshat dark technical style** — charcoal surfaces, IBM Plex Sans/Mono typography, compact blue actions, flat 1px-bordered cards, a top bar + left rail, and the white owl brand lockup beside `COMPLY` and `by GreyNOC`.
 
-| Tamper-evident audit log | Agent detail & what-if simulator |
+| Seshat-style sign in | Policies & live simulator |
 | --- | --- |
-| ![Audit log](docs/screenshots/audit.png) | ![Agent detail](docs/screenshots/agent-simulator.png) |
+| ![Sign in](docs/screenshots/login.png) | ![Policies](docs/screenshots/policies.png) |
+
+| Human approval inbox | Tamper-evident audit log |
+| --- | --- |
+| ![Approvals](docs/screenshots/approvals.png) | ![Audit log](docs/screenshots/audit.png) |
+
+| Agent detail & what-if simulator | Roles & permissions |
+| --- | --- |
+| ![Agent detail](docs/screenshots/agent-simulator.png) | ![Roles](docs/screenshots/roles.png) |
 
 | Emergency lockdown engaged | Settings, teams, and signing trust |
 | --- | --- |
@@ -225,7 +231,7 @@ Full schema, operators, and fail-safe semantics are in [`docs/policies.md`](docs
 - **Developers** — copy-ready Python SDK, cURL, and TypeScript snippets plus the HTTP API reference.
 - **Settings** — workspace defaults, approval/token TTLs, teams, signing trust/JWKS details, CLI shortcuts, and the admin-only **Emergency lockdown** card (with typed confirmation to engage and an optional unlock note). An active lockdown shows a persistent banner across the console and on the login page.
 
-The console is responsive and works down to mobile widths (off-canvas navigation, scrollable tables, stacked cards).
+The console is responsive and works down to mobile widths (top bar with menu button, off-canvas rail, scrollable tables, stacked cards, and no horizontal overflow at 390px).
 
 ---
 
@@ -337,8 +343,8 @@ Comply/
 │       ├── routes_agent.py  # /v1/* agent API + JWKS
 │       ├── routes_control.py# /api/* console API + sessions
 │       ├── catalog.py       # Permission catalog and condition field reference
-│       └── static/          # Dependency-free console (HTML/CSS/ES modules, local fonts, owl favicons/icons)
-├── tests/                   # 120 pytest tests (policy engine, API, SDK sync+async, CLI, backups, audit tampering)
+│       └── static/          # Seshat-themed console (HTML/CSS/ES modules, local IBM Plex fonts, owl favicons/icons)
+├── tests/                   # 121 pytest tests (policy engine, API, SDK sync+async, CLI, backups, audit tampering)
 ├── examples/                # Runnable sync and async reference agents
 ├── docs/                    # Architecture, policies, integration, API + OpenAPI, security, operations, branding, releasing, screenshots
 ├── assets/                  # GreyNOC owl brand icons (SVG/PNG/ICO) and 1200×630 social preview
@@ -412,4 +418,4 @@ Console variants are served from `comply/server/static/` (`favicon.svg`, `favico
 
 ## License
 
-MIT © 2026 Comply. Bundled fonts (Inter, Instrument Serif, JetBrains Mono) are licensed under the SIL Open Font License 1.1 — see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+MIT © 2026 Comply. Bundled fonts (IBM Plex Sans and IBM Plex Mono) are licensed under the SIL Open Font License 1.1 — see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

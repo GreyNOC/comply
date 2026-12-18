@@ -147,7 +147,7 @@ Common extension points for production adaptations:
 - **SIEM / immutable audit.** Ship JSON exports and periodic `/api/audit/verify` head hashes to object-lock storage or a SIEM; use the chain to detect gaps or edits.
 - **Additional operator roles.** Role checks are a single decorator (`control_api(roles=(...))`) with three built-in roles; extend the `users.role` check and `_permissions()` mapping to add scoped operator roles.
 
-## Known limitations (by design for v0.2)
+## Known limitations (by design for v0.3)
 
 - **Single-node SQLite.** No horizontal read replicas or multi-region failover. Write throughput is bounded by one SQLite writer; sufficient for typical agent control-plane traffic.
 - **Local operator auth only.** No built-in OIDC/SAML/SCIM. Put SSO in front via reverse proxy or extend the session layer.

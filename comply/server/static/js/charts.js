@@ -31,7 +31,7 @@ export function renderDecisionChart(series = []) {
     const value = step * i;
     const yy = y(value);
     grid += `
-      <line x1="${margin.left}" y1="${yy}" x2="${W - margin.right}" y2="${yy}" stroke="${i === 0 ? "#D9D4C9" : "#ECE8DF"}" stroke-width="1" ${i === 0 ? "" : 'stroke-dasharray="3 4"'} />
+      <line x1="${margin.left}" y1="${yy}" x2="${W - margin.right}" y2="${yy}" stroke="${i === 0 ? "#3a4048" : "#30353b"}" stroke-width="1" ${i === 0 ? "" : 'stroke-dasharray="3 4"'} />
       <text x="${margin.left - 10}" y="${yy + 4}" text-anchor="end" class="chart-axis-text">${fmtNumber(value)}</text>
     `;
   }
@@ -55,7 +55,7 @@ export function renderDecisionChart(series = []) {
       const gap = segIndex < segments.length - 1 ? 2 : 0;
       const renderedH = Math.max(2, h - gap);
       const isTop = segIndex === segments.length - 1;
-      const rx = isTop ? 5 : 3;
+      const rx = isTop ? 3 : 2;
       rects += `<rect x="${x.toFixed(2)}" y="${topY.toFixed(2)}" width="${barW.toFixed(2)}" height="${renderedH.toFixed(2)}" rx="${rx}" fill="${seg.fill}" />`;
       cursorBottom = topY;
     });
@@ -65,7 +65,7 @@ export function renderDecisionChart(series = []) {
     bars += `
       <g class="chart-bar">
         <title>${esc(title)}</title>
-        <rect x="${(cx - barW / 2).toFixed(2)}" y="${margin.top}" width="${barW.toFixed(2)}" height="${plotH}" rx="6" fill="#F3F0E9" />
+        <rect x="${(cx - barW / 2).toFixed(2)}" y="${margin.top}" width="${barW.toFixed(2)}" height="${plotH}" rx="3" fill="#2a2e35" />
         ${rects}
         <text x="${cx.toFixed(2)}" y="${margin.top + plotH + 22}" text-anchor="middle" class="chart-day-label">${esc(label)}</text>
         <text x="${cx.toFixed(2)}" y="${margin.top + plotH + 38}" text-anchor="middle" class="chart-date-label">${esc(display)}</text>
@@ -77,16 +77,16 @@ export function renderDecisionChart(series = []) {
     <svg class="decision-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Stacked bar chart of authorization decisions over the last seven days" preserveAspectRatio="xMidYMid meet">
       <defs>
         <linearGradient id="gradAllowed" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#3AA57F"/>
-          <stop offset="100%" stop-color="#1D7C5C"/>
+          <stop offset="0%" stop-color="#49c48a"/>
+          <stop offset="100%" stop-color="#2f9f69"/>
         </linearGradient>
         <linearGradient id="gradWarn" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#F4B95D"/>
-          <stop offset="100%" stop-color="#DD9523"/>
+          <stop offset="0%" stop-color="#f2a54c"/>
+          <stop offset="100%" stop-color="#d1842d"/>
         </linearGradient>
         <linearGradient id="gradDeny" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#E98379"/>
-          <stop offset="100%" stop-color="#CE4B43"/>
+          <stop offset="0%" stop-color="#ef8589"/>
+          <stop offset="100%" stop-color="#cf5a5e"/>
         </linearGradient>
       </defs>
       ${grid}
@@ -95,7 +95,7 @@ export function renderDecisionChart(series = []) {
   `;
 }
 
-export function renderSparkline(values = [], color = "#1F7A5C") {
+export function renderSparkline(values = [], color = "#4c90f0") {
   const nums = values.map((v) => Number(v) || 0);
   if (!nums.length) return "";
   const W = 92;

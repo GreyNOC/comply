@@ -203,7 +203,7 @@ export async function render(container, ctx) {
           <div class="stat-bottom">
             ${trendBadge(stats.decisions_24h, stats.decisions_prev_24h)}
             <span class="stat-sub">vs prior 24h</span>
-            ${renderSparkline(series.map((d) => d.total), "#2d60bf")}
+            ${renderSparkline(series.map((d) => d.total), "#4c90f0")}
           </div>
         </article>
 
@@ -218,7 +218,7 @@ export async function render(container, ctx) {
           <div class="stat-bottom">
             ${trendBadge(stats.denied_24h, stats.denied_prev_24h)}
             <span class="stat-sub">${blockedPct}% of 24h decisions</span>
-            ${renderSparkline(series.map((d) => d.denied), "#cf4d45")}
+            ${renderSparkline(series.map((d) => d.denied), "#e76a6e")}
           </div>
         </article>
 

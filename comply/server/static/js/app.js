@@ -1,7 +1,7 @@
 // Comply console bootstrap: session handling, app shell, hash router, global badges, and overlays.
 
 import { loadMeta, loadSession, logout, refreshCounts, roleLabel, state } from "./api.js";
-import { icon, logoMark, logoMarkInk } from "./icons.js";
+import { icon, logoMark } from "./icons.js";
 import { avatar, closeOverlay, copyText, errorState, esc, toast } from "./ui.js";
 import { renderLogin } from "./pages/login.js";
 import * as Overview from "./pages/overview.js";
@@ -135,7 +135,7 @@ function renderFatal(error) {
   stopPolling();
   root.innerHTML = `
     <div class="boot-screen">
-      ${logoMarkInk(46)}
+      ${logoMark(46)}
       <div class="boot-text" style="margin-top:12px;">Comply</div>
       <p style="max-width:360px;text-align:center;color:var(--text-2);font-size:13px;line-height:1.55;margin-top:6px;">
         ${esc(error?.message || "Could not reach the control plane.")}
@@ -144,7 +144,7 @@ function renderFatal(error) {
     </div>
   `;
   root.querySelector("#retry-boot")?.addEventListener("click", () => {
-    root.innerHTML = `<div class="boot-screen">${logoMarkInk(46)}<div class="boot-text">Comply</div><div class="boot-sub">Connecting…</div></div>`;
+    root.innerHTML = `<div class="boot-screen">${logoMark(46)}<div class="boot-text">Comply</div><div class="boot-sub">Connecting…</div></div>`;
     boot();
   });
 }
@@ -225,83 +225,74 @@ async function startShell() {
   const workspaceName = esc(state.workspace.name || "Comply");
 
   root.innerHTML = `
-    <div class="app-shell">
-      <aside class="sidebar" aria-label="Primary navigation">
-        <div class="sidebar-top">
-          <a class="brand" href="#/overview" aria-label="Comply home">
-            ${logoMark(32)}
-            <span class="brand-word">Comply</span>
-            <span class="brand-tag">Agent IAM</span>
-          </a>
-          <div class="workspace-card">
-            <span class="workspace-icon">${icon("building", 16)}</span>
-            <div class="workspace-meta">
-              <span class="workspace-name" data-workspace-name>${workspaceName}</span>
-              <span class="workspace-sub">Agent identity workspace</span>
-            </div>
-          </div>
-          <nav class="nav">
-            <div class="nav-label">Monitor</div>
-            <a class="nav-item" data-nav="overview" href="#/overview">${icon("grid", 17)}<span>Overview</span></a>
-            <a class="nav-item" data-nav="agents" href="#/agents">${icon("bot", 17)}<span>Agents</span><span class="nav-count hidden" id="nav-agents-count"></span></a>
-            <a class="nav-item" data-nav="approvals" href="#/approvals">${icon("clipboardCheck", 17)}<span>Approvals</span><span class="nav-badge hidden" id="nav-pending-badge">0</span></a>
-            <a class="nav-item" data-nav="audit" href="#/audit">${icon("history", 17)}<span>Audit log</span></a>
-            <div class="nav-label">Control</div>
-            <a class="nav-item" data-nav="policies" href="#/policies">${icon("shield", 17)}<span>Policies</span></a>
-            <a class="nav-item" data-nav="roles" href="#/roles">${icon("key", 17)}<span>Roles &amp; access</span></a>
-            <a class="nav-item" data-nav="developers" href="#/developers">${icon("code", 17)}<span>Developers</span></a>
-            <a class="nav-item" data-nav="settings" href="#/settings">${icon("settings", 17)}<span>Settings</span></a>
-          </nav>
+    <div class="app-shell sx-app">
+      <header class="topbar sx-bar">
+        <button class="icon-btn mobile-menu" id="mobile-menu-btn" type="button" aria-label="Open navigation">${icon("menu", 19)}</button>
+        <a class="brand" href="#/overview" aria-label="Comply home">
+          ${logoMark(24)}
+          <span class="brand-word">Comply</span>
+          <span class="brand-tag">Agent IAM</span>
+        </a>
+        <span class="brand-by">by GreyNOC</span>
+        <div class="topbar-context">
+          <span class="topbar-workspace" data-workspace-name>${workspaceName}</span>
+          ${icon("chevronRight", 12)}
+          <strong id="topbar-page">Overview</strong>
         </div>
-        <div class="sidebar-bottom">
-          <div class="system-card">
-            <span class="pulse-dot"></span>
-            <div>
-              <strong>Control plane online</strong>
-              <span>Ed25519 signed tokens</span>
-            </div>
-          </div>
-          <div class="user-card">
+        <div class="topbar-right">
+          <a class="topbar-link" href="#/developers">${icon("terminal", 15)}<span>API &amp; SDK</span></a>
+          <button class="icon-btn" id="topbar-bell" type="button" title="Pending approvals" aria-label="Pending approvals">
+            ${icon("bell", 18)}
+            <span class="bell-dot hidden" id="topbar-bell-badge">0</span>
+          </button>
+          <div class="topbar-user" title="${esc(user.email)} · ${esc(roleLabel(user.role))}">
             ${avatar(user.name, "sm")}
-            <div class="user-meta">
-              <strong>${esc(user.name)}</strong>
-              <span>${esc(roleLabel(user.role))}</span>
-            </div>
-            <button class="icon-btn-dark" id="logout-btn" type="button" title="Sign out" aria-label="Sign out">${icon("logout", 16)}</button>
+            <span class="topbar-username">${esc(user.name)}</span>
+            <span class="topbar-role">${esc(roleLabel(user.role))}</span>
           </div>
+          <button class="icon-btn" id="logout-btn" type="button" title="Sign out" aria-label="Sign out">${icon("logout", 16)}</button>
         </div>
-      </aside>
-      <div class="sidebar-scrim" id="sidebar-scrim" aria-hidden="true"></div>
-      <div class="main">
-        <div class="lockdown-banner hidden" id="lockdown-banner" role="alert">
-          <span class="lockdown-banner-icon">${icon("lock", 17)}</span>
-          <div class="lockdown-banner-copy">
-            <strong>Workspace lockdown active.</strong>
-            <span id="lockdown-banner-reason"></span>
-            <span class="lockdown-banner-meta" id="lockdown-banner-meta"></span>
+      </header>
+      <div class="shell-body">
+        <aside class="sidebar" aria-label="Primary navigation">
+          <div class="sidebar-top">
+            <nav class="nav">
+              <div class="nav-label">Monitor</div>
+              <a class="nav-item" data-nav="overview" href="#/overview">${icon("grid", 16)}<span>Overview</span></a>
+              <a class="nav-item" data-nav="agents" href="#/agents">${icon("bot", 16)}<span>Agents</span><span class="nav-count hidden" id="nav-agents-count"></span></a>
+              <a class="nav-item" data-nav="approvals" href="#/approvals">${icon("clipboardCheck", 16)}<span>Approvals</span><span class="nav-badge hidden" id="nav-pending-badge">0</span></a>
+              <a class="nav-item" data-nav="audit" href="#/audit">${icon("history", 16)}<span>Audit log</span></a>
+              <div class="nav-label">Control</div>
+              <a class="nav-item" data-nav="policies" href="#/policies">${icon("shield", 16)}<span>Policies</span></a>
+              <a class="nav-item" data-nav="roles" href="#/roles">${icon("key", 16)}<span>Roles &amp; access</span></a>
+              <a class="nav-item" data-nav="developers" href="#/developers">${icon("code", 16)}<span>Developers</span></a>
+              <a class="nav-item" data-nav="settings" href="#/settings">${icon("settings", 16)}<span>Settings</span></a>
+            </nav>
           </div>
-          <a class="lockdown-banner-link" href="#/settings">Manage lockdown ${icon("arrowRight", 13)}</a>
-        </div>
-        <header class="topbar">
-          <button class="icon-btn mobile-menu" id="mobile-menu-btn" type="button" aria-label="Open navigation">${icon("menu", 19)}</button>
-          <div class="topbar-context">
-            <span data-workspace-name>${workspaceName}</span>
-            ${icon("chevronRight", 13)}
-            <strong id="topbar-page">Overview</strong>
-          </div>
-          <div class="topbar-right">
-            <a class="topbar-link" href="#/developers">${icon("terminal", 15)}<span>API &amp; SDK</span></a>
-            <button class="icon-btn" id="topbar-bell" type="button" title="Pending approvals" aria-label="Pending approvals">
-              ${icon("bell", 18)}
-              <span class="bell-dot hidden" id="topbar-bell-badge">0</span>
-            </button>
-            <div class="topbar-user" title="${esc(user.email)} · ${esc(roleLabel(user.role))}">
-              ${avatar(user.name, "sm")}
-              <span class="topbar-username">${esc(user.name)}</span>
+          <div class="sidebar-bottom">
+            <div class="system-card">
+              <span class="pulse-dot"></span>
+              <div>
+                <strong>Control plane online</strong>
+                <span>Ed25519 signed tokens</span>
+              </div>
             </div>
+            <div class="sidebar-mode">Agent IAM · v0.3.0</div>
           </div>
-        </header>
-        <main class="content" id="page"></main>
+        </aside>
+        <div class="sidebar-scrim" id="sidebar-scrim" aria-hidden="true"></div>
+        <div class="main">
+          <div class="lockdown-banner hidden" id="lockdown-banner" role="alert">
+            <span class="lockdown-banner-icon">${icon("lock", 16)}</span>
+            <div class="lockdown-banner-copy">
+              <strong>Workspace lockdown active.</strong>
+              <span id="lockdown-banner-reason"></span>
+              <span class="lockdown-banner-meta" id="lockdown-banner-meta"></span>
+            </div>
+            <a class="lockdown-banner-link" href="#/settings">Manage lockdown ${icon("arrowRight", 13)}</a>
+          </div>
+          <main class="content" id="page"></main>
+        </div>
       </div>
     </div>
   `;

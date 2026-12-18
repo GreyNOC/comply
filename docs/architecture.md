@@ -57,7 +57,7 @@ Comply is a single-binary-style control plane (Flask + SQLite + local Ed25519 ke
 | `comply/server/routes_agent.py` | Agent-facing HTTP routes. |
 | `comply/server/routes_control.py` | Console API, operator sessions, CSRF, permission checks, exports. |
 | `comply/server/seed.py` | Clean workspace initialization and fully-chained Northstar Labs demo dataset. |
-| `comply/server/static/` | Zero-build console: semantic HTML, CSS design system, ES modules, inline SVG UI icons, bundled WOFF2 fonts, and the GreyNOC owl brand assets (favicon/PWA/Apple icons). |
+| `comply/server/static/` | Zero-build console: semantic HTML, legacy layout CSS + `css/seshat-theme.css` dark Seshat visual system, ES modules, inline SVG UI icons, bundled IBM Plex WOFF2 fonts, and the GreyNOC owl brand assets (favicon/PWA/Apple icons). |
 
 ## Data model
 

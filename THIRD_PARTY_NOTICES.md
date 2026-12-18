@@ -4,11 +4,10 @@ Comply's console bundles the following fonts locally so it can run fully offline
 
 | Font | Designer / copyright | Source |
 | --- | --- | --- |
-| **Inter** | Copyright 2020 The Inter Project Authors (Rasmus Andersson) | https://rsms.me/inter/ |
-| **Instrument Serif** | Copyright 2022 The Instrument Serif Project Authors (Rodrigo Fuenzalida) | https://github.com/Instrument/instrument-serif |
-| **JetBrains Mono** | Copyright 2020 The JetBrains Mono Project Authors (JetBrains s.r.o.) | https://www.jetbrains.com/lp/mono/ |
+| **IBM Plex Sans** | Copyright 2017 IBM Corp. (Reserved Font Name "Plex") | https://github.com/IBM/plex |
+| **IBM Plex Mono** | Copyright 2017 IBM Corp. (Reserved Font Name "Plex") | https://github.com/IBM/plex |
 
-The font files are located in `comply/server/static/fonts/`.
+The font files (400/500/600/700 Sans, 400/500 Mono) and `ibm-plex-OFL.txt` are located in `comply/server/static/fonts/`. They match the IBM Plex typography used across GreyNOC's Seshat app.
 
 ## SIL Open Font License 1.1
 

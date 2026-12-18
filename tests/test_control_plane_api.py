@@ -668,9 +668,13 @@ def test_health_static_spa_and_security_headers(client):
     js = client.get("/static/js/app.js")
     assert js.status_code == 200
     assert "javascript" in js.headers["Content-Type"]
-    font = client.get("/static/fonts/inter-normal-400-700.woff2")
+    font = client.get("/static/fonts/ibm-plex-sans-400.woff2")
     assert font.status_code == 200
     assert "max-age" in font.headers.get("Cache-Control", "")
+    theme = client.get("/static/css/seshat-theme.css")
+    assert theme.status_code == 200
+    assert "text/css" in theme.headers["Content-Type"]
+    assert theme.headers.get("Cache-Control") == "no-cache"
 
     api_404 = client.get("/api/does-not-exist")
     assert api_404.status_code == 404
@@ -810,7 +814,8 @@ def test_brand_icons_manifest_and_owl_assets(client):
     assert '/static/favicon.svg' in html
     assert '/static/favicon.ico' in html
     assert '/static/icons/apple-touch-icon.png' in html
-    assert '/static/owl-ink.png' in html
+    assert '/static/owl-white.png' in html
+    assert '/static/css/seshat-theme.css' in html
     assert '/manifest.webmanifest' in html
 
     manifest = client.get("/manifest.webmanifest")
@@ -818,7 +823,8 @@ def test_brand_icons_manifest_and_owl_assets(client):
     assert manifest.headers["Content-Type"].startswith("application/manifest+json")
     data = manifest.get_json(force=True)
     assert data["short_name"] == "Comply"
-    assert data["theme_color"] == "#0f1b17"
+    assert data["theme_color"] == "#1d2025"
+    assert data["background_color"] == "#1d2025"
     icon_srcs = {icon["src"] for icon in data["icons"]}
     assert icon_srcs == {
         "/static/icons/icon-192.png",
@@ -854,6 +860,43 @@ def test_brand_icons_manifest_and_owl_assets(client):
         assert owl.headers["Content-Type"] == "image/png"
         assert "max-age" in owl.headers.get("Cache-Control", "")
         assert owl.data.startswith(b"\x89PNG\r\n\x1a\n")
+
+
+def test_seshat_theme_fonts_and_assets(client):
+    html = client.get("/").get_data(as_text=True)
+    assert 'class="sx-app"' in html
+    assert 'name="color-scheme" content="dark"' in html
+    assert 'name="theme-color" content="#1D2025"' in html
+
+    theme = client.get("/static/css/seshat-theme.css")
+    assert theme.status_code == 200
+    assert theme.headers["Content-Type"].startswith("text/css")
+    css = theme.get_data(as_text=True)
+    assert "--sx-bg: #1d2025" in css
+    assert "IBM Plex Sans" in css and "IBM Plex Mono" in css
+    assert "@font-face" in css
+    assert ".topbar" in css and ".sidebar" in css and ".login-body" in css
+
+    for font in (
+        "ibm-plex-sans-400.woff2",
+        "ibm-plex-sans-500.woff2",
+        "ibm-plex-sans-600.woff2",
+        "ibm-plex-sans-700.woff2",
+        "ibm-plex-mono-400.woff2",
+        "ibm-plex-mono-500.woff2",
+    ):
+        response = client.get(f"/static/fonts/{font}")
+        assert response.status_code == 200
+        assert response.data.startswith(b"wOF2")
+
+    assert client.get("/static/fonts/ibm-plex-OFL.txt").status_code == 200
+    for removed in (
+        "inter-normal-400-700.woff2",
+        "instrument-serif-normal.woff2",
+        "instrument-serif-italic.woff2",
+        "jetbrains-mono-normal-400-600.woff2",
+    ):
+        assert client.get(f"/static/fonts/{removed}").status_code == 404
 
 
 def test_oversized_payload_is_rejected(client):

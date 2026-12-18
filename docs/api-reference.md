@@ -270,7 +270,7 @@ Each approval includes `agent`, parsed `context`, `policy_ids`, timestamps, `dec
 
 ### Health and web console assets
 
-- `GET /healthz` → `{ "status": "ok", "service": "Comply", "version": "0.2.0", "time": "…" }` (liveness/version).
+- `GET /healthz` → `{ "status": "ok", "service": "Comply", "version": "0.3.0", "time": "…" }` (liveness/version).
 - `GET /readyz` → `200 {"status":"ready","checks":{"database":"ok","schema_version":"1","signing_key":"ok"}}` when ready; `503` with `"status":"not_ready"` if the database/schema or signing key is unavailable. `Cache-Control: no-store`.
 - `GET /manifest.webmanifest` → PWA manifest (`application/manifest+json`) referencing the Comply owl 192px, 512px, and maskable icons.
 - `GET /favicon.ico`, `GET /apple-touch-icon.png`, `GET /static/favicon.svg` → GreyNOC owl icon variants; `GET /static/owl-white.png` and `/static/owl-ink.png` serve the white and ink owl marks used by the console.

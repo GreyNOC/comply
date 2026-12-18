@@ -14,6 +14,7 @@ Comply follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
    | `comply/sdk.py` | `User-Agent` (`comply-sdk/<version>`) |
    | `comply/server/static/js/pages/login.js` | login footer version |
    | `comply/server/static/js/pages/settings.js` | fallback system version |
+   | `comply/server/static/js/app.js` | sidebar mode version label |
    | `tests/test_cli.py` | `test_version` expectation |
    | `docs/api-reference.md` | `/healthz` and `/readyz` examples |
    | `README.md` | test counts and release references |

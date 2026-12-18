@@ -2,6 +2,41 @@
 
 All notable changes to Comply are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-18
+
+Seshat-style console redesign: Comply now uses the dark technical visual system of GreyNOC's [Seshat OSINT app](https://chat.grey-noc.com/osint) while keeping Comply's owl identity and full functionality.
+
+### Added
+
+- **Seshat dark visual system** (`comply/server/static/css/seshat-theme.css`, loaded after the base stylesheet): charcoal canvas `#1d2025`, rail `#191c20`, top bar `#23272d`, cards `#262a30`, fields `#1a1d21`, borders `#3a4048`/`#30353b`, IBM Plex typography, compact 3–4px radii, flat bordered cards, and Seshat status colors (blue `#4c90f0`/`#2d72d2`, green `#3dba7a`, amber `#ec9a3c`, red `#e76a6e`).
+- **Top bar + rail app shell**: sticky 48px top bar with the real white owl mark, uppercase `COMPLY` wordmark, `AGENT IAM` tag, `by GreyNOC` divider, workspace → page breadcrumb, API & SDK link, approval bell with compact badge, user/role, and logout; 220px left rail with grouped navigation, 32px rows, blue inset active bar, and control-plane status footer.
+- **Seshat-style dark login**: top-bar brand lockup, dark technical grid canvas, bold IBM Plex headline with blue accent, a Seshat-style live authorization window with window-dot chrome and monospace rows, and a bordered sign-in/demo-access card.
+- **IBM Plex typography**: locally bundled IBM Plex Sans (400/500/600/700) and IBM Plex Mono (400/500) WOFF2 files plus `ibm-plex-OFL.txt`; removed the old Inter/Instrument Serif/JetBrains font files and declarations.
+- **Complete dark coverage**: all console pages (Overview, Agents, Agent detail/simulator, Policies, Approvals, Audit log/drawer, Roles & permissions, Developers, Settings), modals, drawers, confirm dialogs, forms, tables, badges/chips, decision traces, approval cards, toasts, empty states, charts/sparklines, and the emergency lockdown banner/card/login notice.
+- **Refreshed visual assets**: new Seshat-style `assets/social-preview.png` (1200×630) and regenerated `docs/screenshots/` (including sign-in, roles, agent detail/simulator, and active lockdown).
+- **Theme regression test** (`test_seshat_theme_fonts_and_assets`) covering dark HTML metadata, the theme stylesheet, all IBM Plex font files, the OFL license, and removal of the old fonts.
+
+### Changed
+
+- `site.webmanifest` `theme_color`/`background_color` and `<meta name="theme-color">` now `#1d2025`; `color-scheme` is `dark`.
+- Boot/loading screen, login brand, top-bar lockup, and audit system chips now use the white owl on dark surfaces; the owl badge remains the favicon/PWA/app icon.
+- Chart grid/background/track colors and sparkline colors updated to the Seshat palette.
+- Version bumped to `0.3.0` across package metadata, CLI, SDK User-Agent, console UI, docs, and OpenAPI examples.
+
+### Fixed during theme QA
+
+- Replaced remaining light-theme leftovers caught by the computed-style audit: Roles `.info-strip`, Developers `.flow-card` request-lifecycle panel, audit `.code-json` recorded-context block, and developer code card surfaces now use dark surfaces and borders.
+- Tightened the top-bar approval badge so the notification bell remains visible; adjusted mobile top-bar spacing and off-canvas rail positioning below the fixed 48px bar.
+- Corrected responsive login layout so the hero collapses cleanly and the sign-in card spans mobile widths without overflow.
+
+### Verification
+
+- Automated suite: **121 tests pass** (including new Seshat theme/font asset checks).
+- Static checks: `pyflakes`, `compileall`, Node ES-module syntax checks, OpenAPI 3.1 validation, and Markdown link checks.
+- Browser QA: **49/49 checks passed** at 1440px and 390px across every route, modal, drawer, confirm dialog, lockdown state, and locked login: computed-style audit found zero unintended light backgrounds or low-contrast dark text; zero console errors, page errors, failed requests, or horizontal overflow.
+- Functional browser flows re-verified in the new theme: login, agent registration drawer validation, policy/role dialogs, audit detail drawer, simulator approval result, approval consumption, viewer RBAC denial, lockdown engage/confirm/banner/login notice/unlock, and audit chain verification.
+- Security scans (gitleaks, Semgrep `p/python`, `pip-audit --strict`), packaging (wheel/sdist, `twine check`, clean-venv wheel smoke, sdist tests, CycloneDX SBOM), and container (gunicorn, non-root) checks repeated for the release; published assets verified against `SHA256SUMS.txt`.
+
 ## [0.2.0] - 2026-12-17
 
 Operational hardening release: emergency lockdown, validated backups/restores, async SDK support, readiness probes, stricter browser security headers, and a fuller documentation set.
@@ -87,5 +122,6 @@ Initial public release of Comply — identity and access management for AI agent
 
 - Comply `0.1.0` is a single-node, SQLite-backed control plane with local operator accounts. See [docs/security.md](docs/security.md) for the threat model, production checklist, and known limitations.
 
+[0.3.0]: https://github.com/GreyNOC/comply/releases/tag/v0.3.0
 [0.2.0]: https://github.com/GreyNOC/comply/releases/tag/v0.2.0
 [0.1.0]: https://github.com/GreyNOC/comply/releases/tag/v0.1.0
