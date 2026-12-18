@@ -763,6 +763,8 @@ function mountOverlay({ variant, size = "md", title, subtitle, body = "", footer
     </div>
   `;
   document.body.classList.add("overlay-open");
+  const appRoot = document.getElementById("app");
+  if (appRoot) appRoot.setAttribute("inert", "");
   const backdrop = root.querySelector("[data-overlay-backdrop]");
   const panel = root.querySelector(`.${variant}`);
   let closed = false;
@@ -774,6 +776,7 @@ function mountOverlay({ variant, size = "md", title, subtitle, body = "", footer
     document.removeEventListener("keydown", onKeydown, true);
     root.innerHTML = "";
     document.body.classList.remove("overlay-open");
+    if (appRoot) appRoot.removeAttribute("inert");
     overlayState = null;
     if (lastFocus && typeof lastFocus.focus === "function" && document.contains(lastFocus)) {
       lastFocus.focus({ preventScroll: true });
@@ -793,13 +796,23 @@ function mountOverlay({ variant, size = "md", title, subtitle, body = "", footer
           'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
         )
       ).filter((el) => el.offsetParent !== null);
-      if (!focusable.length) return;
+      if (!focusable.length) {
+        event.preventDefault();
+        panel.focus();
+        return;
+      }
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
+      const active = document.activeElement;
+      if (!panel.contains(active) || active === panel) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+        return;
+      }
+      if (event.shiftKey && active === first) {
         event.preventDefault();
         last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
+      } else if (!event.shiftKey && active === last) {
         event.preventDefault();
         first.focus();
       }

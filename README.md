@@ -18,7 +18,7 @@
 
 Comply is a local-first IAM framework for companies and labs deploying autonomous agents. It is designed to be adopted incrementally: register an agent, wrap a tool with `@comply.tool(...)`, and get deny-by-default authorization and auditability in minutes. As your agent fleet grows, add roles, context-aware guardrails, approval gates, delegation, emergency lockdown, and validated operational backups.
 
-Current release line: **v0.3.3** — third QA/QC hardening pass (login lock/DoS hardening, literal audit search, health cache headers) on top of the full Seshat-style dark console redesign matching GreyNOC's [Seshat OSINT app](https://chat.grey-noc.com/osint). See [GitHub Releases](https://github.com/GreyNOC/comply/releases) and the [changelog](CHANGELOG.md).
+Current release line: **v0.3.4** — fourth QA/QC hardening pass (session-expiry re-login recovery, overlay focus trap/inert, stored-XSS browser audit) on top of the full Seshat-style dark console redesign matching GreyNOC's [Seshat OSINT app](https://chat.grey-noc.com/osint). See [GitHub Releases](https://github.com/GreyNOC/comply/releases) and the [changelog](CHANGELOG.md).
 
 ---
 

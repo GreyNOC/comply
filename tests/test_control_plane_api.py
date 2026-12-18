@@ -1030,8 +1030,14 @@ def test_console_accessibility_markup_regressions(client):
     assert 'role="tabpanel"' in developers_js
     assert 'aria-selected="true"' in developers_js
 
+    assert 'window.addEventListener("comply:unauthorized", async () => {' in app_js
+    assert "await loadSession().catch" in app_js
+
     ui_js = client.get("/static/js/ui.js").get_data(as_text=True)
     assert '<h2 class="empty-title">' in ui_js
+    assert 'appRoot.setAttribute("inert", "")' in ui_js
+    assert 'appRoot.removeAttribute("inert")' in ui_js
+    assert "!panel.contains(active) || active === panel" in ui_js
     audit_js = client.get("/static/js/pages/audit.js").get_data(as_text=True)
     assert '<dl class="verify-meta">' in audit_js and "</dl>" in audit_js
     approvals_js = client.get("/static/js/pages/approvals.js").get_data(as_text=True)

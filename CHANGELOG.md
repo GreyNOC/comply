@@ -2,6 +2,23 @@
 
 All notable changes to Comply are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.4] - 2026-12-18
+
+Fourth QA/QC patch: console session-recovery and overlay accessibility fixes after browser-level probing, plus stored-XSS escape verification across all views.
+
+### Fixed
+
+- **Expired-session re-login works without a page reload:** when an API call returns `401`, the console now refreshes `/api/auth/session` (obtaining a valid CSRF token and current workspace state) before rendering the sign-in view. Previously a freshly expired/lost session cookie left `state.csrf` stale, so submitting valid credentials failed with `403 Invalid or missing CSRF token` until the user manually reloaded.
+- **Overlay focus trap and inert background:** drawers/modals now apply `inert` to `#app` while open and restore focus and inert state on close. The Tab handler keeps focus inside the dialog even when focus starts on the dialog panel or an outside element, wraps Shift+Tab/Tab correctly, and keeps focus on the panel if a dialog has no focusable controls.
+- **Console markup regression coverage:** extended the markup regression test to lock in the unauthorized-session refresh and overlay `inert`/focus-trap logic.
+
+### Verification
+
+- Automated suite: **135 tests pass**; `pyflakes`, `compileall`, Node ES-module syntax, OpenAPI 3.1, and Markdown link checks clean.
+- **Browser probe (19/19):** cookie loss returns to sign-in with expired-session toast; re-login succeeds without reload; Shift+Tab from the drawer panel stays inside; Tab from background focus is trapped; Escape closes the drawer; stored-HTML payload injected into role, team, agent, policy, and approval context fields executes **zero scripts** across overview, agents, agent detail, policies, approvals, audit, audit detail drawer, roles, developers, and settings.
+- **Accessibility audit:** **13/13** axe-core scans (0 violations) across login, all console routes, open policy drawer, lockdown confirm modal, audit detail drawer, and mobile navigation.
+- Packaging, security, and container verification repeated for the release.
+
 ## [0.3.3] - 2026-12-18
 
 Third QA/QC patch: authentication concurrency and input bounds, literal audit search semantics, and health endpoint cache policy.
@@ -191,6 +208,7 @@ Initial public release of Comply — identity and access management for AI agent
 
 - Comply `0.1.0` is a single-node, SQLite-backed control plane with local operator accounts. See [docs/security.md](docs/security.md) for the threat model, production checklist, and known limitations.
 
+[0.3.4]: https://github.com/GreyNOC/comply/releases/tag/v0.3.4
 [0.3.3]: https://github.com/GreyNOC/comply/releases/tag/v0.3.3
 [0.3.2]: https://github.com/GreyNOC/comply/releases/tag/v0.3.2
 [0.3.1]: https://github.com/GreyNOC/comply/releases/tag/v0.3.1

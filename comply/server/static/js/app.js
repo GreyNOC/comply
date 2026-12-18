@@ -292,7 +292,7 @@ async function startShell() {
                 <span>Ed25519 signed tokens</span>
               </div>
             </div>
-            <div class="sidebar-mode">Agent IAM · v0.3.3</div>
+            <div class="sidebar-mode">Agent IAM · v0.3.4</div>
           </div>
         </aside>
         <div class="sidebar-scrim" id="sidebar-scrim" aria-hidden="true"></div>
@@ -410,7 +410,11 @@ async function handleRoute() {
 async function boot() {
   bindGlobalDelegation();
   window.addEventListener("hashchange", handleRoute);
-  window.addEventListener("comply:unauthorized", () => {
+  window.addEventListener("comply:unauthorized", async () => {
+    if (showingLogin || !shellReady) return;
+    // The session cookie may be gone or rotated; fetch a fresh CSRF token so
+    // the rendered login form can sign in again without a full page reload.
+    await loadSession().catch(() => {});
     if (showingLogin || !shellReady) return;
     showLogin({ expired: true });
   });

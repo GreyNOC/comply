@@ -151,7 +151,7 @@ export function renderLogin(root, { onLogin }) {
             ${demoBox}
 
             <div class="login-foot">
-              <span>Comply v0.3.3</span>
+              <span>Comply v0.3.4</span>
               <span>${demoAccounts.length ? "Local demo workspace" : "Protected control plane"}</span>
             </div>
           </div>

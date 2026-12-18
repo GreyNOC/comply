@@ -4,7 +4,7 @@ This guide covers running Comply beyond local evaluation: process supervision, T
 
 ## Deployment topology
 
-Comply `0.3.3` is a single-node control plane backed by SQLite and a local data directory. A typical production layout:
+Comply `0.3.4` is a single-node control plane backed by SQLite and a local data directory. A typical production layout:
 
 ```text
 agents/SDKs ──HTTPS──► reverse proxy (TLS, rate limits) ──HTTP──► gunicorn (1 worker, N threads)
@@ -47,7 +47,7 @@ ReadWritePaths=/var/lib/comply
 WantedBy=multi-user.target
 ```
 
-Install with `python3 -m pip install "comply-iam[prod] @ file:///path/to/comply_iam-0.3.3-py3-none-any.whl"` (or `pip install .[prod]` from a checkout). Protect `/var/lib/comply` as owner-only (`0700`).
+Install with `python3 -m pip install "comply-iam[prod] @ file:///path/to/comply_iam-0.3.4-py3-none-any.whl"` (or `pip install .[prod]` from a checkout). Protect `/var/lib/comply` as owner-only (`0700`).
 
 ### Reverse proxy and TLS
 
@@ -234,7 +234,7 @@ The hash chain makes edits or deletions evident, but an attacker with full datab
 1. Read [CHANGELOG.md](../CHANGELOG.md) for behavior changes.
 2. Create and verify a backup (`comply backup`).
 3. Install the new wheel or checkout and restart the service.
-4. On startup Comply initializes missing tables/settings idempotently (for example `0.2.0` added lockdown settings). There are no destructive migrations in the `0.1 → 0.3` path; `0.3.0` was a console/theme release and `0.3.1`–`0.3.3` are QA/QC patches with no schema changes.
+4. On startup Comply initializes missing tables/settings idempotently (for example `0.2.0` added lockdown settings). There are no destructive migrations in the `0.1 → 0.3` path; `0.3.0` was a console/theme release and `0.3.1`–`0.3.4` are QA/QC patches with no schema changes.
 5. Verify `GET /readyz`, `comply doctor`, the audit chain, and a test agent authorization.
 6. Keep the previous wheel and backup until the rollout is confirmed healthy.
 
