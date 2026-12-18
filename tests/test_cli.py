@@ -67,7 +67,7 @@ def wait_health(url: str, proc: subprocess.Popen, timeout: float = 15) -> dict:
 def test_version():
     result = run_cli("--version")
     assert result.returncode == 0
-    assert result.stdout.strip().startswith("comply 0.3.1")
+    assert result.stdout.strip().startswith("comply 0.3.2")
 
 
 def test_init_creates_clean_workspace_and_materializes_keys(tmp_path):

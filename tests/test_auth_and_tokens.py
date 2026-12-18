@@ -89,6 +89,18 @@ def test_login_limiter_blocks_after_repeated_failures(app, client):
     app.extensions["login_limiter"] = LoginLimiter()
 
 
+def test_login_limiter_bounds_tracked_keys():
+    from comply.server.routes_control import LoginLimiter
+
+    limiter = LoginLimiter(max_attempts=2, window_seconds=60, max_keys=3)
+    for i in range(20):
+        limiter.record_failure(f"10.0.0.{i}:user{i}@example.com")
+    assert len(limiter._failures) <= 3
+    assert limiter.is_blocked("10.0.0.19:user19@example.com") is False
+    limiter.record_failure("10.0.0.19:user19@example.com")
+    assert limiter.is_blocked("10.0.0.19:user19@example.com") is True
+
+
 def test_login_does_not_leak_password_hashes(client):
     response = client.get("/api/auth/session")
     csrf = response.get_json()["csrf_token"]
@@ -201,6 +213,16 @@ def test_token_scope_subset_and_validation(client):
     )
     assert wildcard.status_code == 403
 
+    # Malformed or oversized scope strings are rejected before grant matching.
+    for bad_scope in ("", ":read", "payments", "two words", "a" * 81 + ":read", 123):
+        invalid = client.post(
+            "/v1/auth/token",
+            json={"scopes": [bad_scope]},
+            headers={"X-Comply-Key": DEMO_AGENT_KEYS["agt_finance_ops"]},
+        )
+        assert invalid.status_code == 400, bad_scope
+        assert invalid.get_json()["code"] == "scope_invalid"
+
     # TTL caps.
     too_long = client.post(
         "/v1/auth/token",
@@ -210,13 +232,22 @@ def test_token_scope_subset_and_validation(client):
     assert too_long.status_code == 400
     assert too_long.get_json()["code"] == "ttl_exceeds_max"
     assert too_long.get_json()["max_ttl_seconds"] == 600  # Finance Ops per-agent cap
-    for bad_ttl in (0, -5, "soon", True):
+    for bad_ttl in (0, -5, "soon", True, 1.5):
         response = client.post(
             "/v1/auth/token",
             json={"ttl_seconds": bad_ttl},
             headers={"X-Comply-Key": DEMO_AGENT_KEYS["agt_finance_ops"]},
         )
         assert response.status_code == 400
+    for raw in ('{"ttl_seconds": Infinity}', '{"ttl_seconds": NaN}'):
+        response = client.post(
+            "/v1/auth/token",
+            data=raw,
+            content_type="application/json",
+            headers={"X-Comply-Key": DEMO_AGENT_KEYS["agt_finance_ops"]},
+        )
+        assert response.status_code == 400
+        assert response.get_json()["code"] == "ttl_invalid"
 
     # Default TTL respects the per-agent cap (Finance Ops max is 600s < default 900s).
     defaulted = get_token(client, "agt_finance_ops")

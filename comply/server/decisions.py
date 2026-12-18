@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 from datetime import datetime, timedelta
 from typing import Any
@@ -727,9 +728,15 @@ def report_execution(conn: sqlite3.Connection, agent: dict[str, Any], payload: A
     if status not in ("success", "error"):
         raise ApiError("status must be 'success' or 'error'", status=400, code="validation_error")
     duration_raw = payload.get("duration_ms")
-    if isinstance(duration_raw, bool) or not isinstance(duration_raw, (int, float)) or duration_raw < 0 or duration_raw > 3_600_000:
+    if isinstance(duration_raw, bool) or not isinstance(duration_raw, (int, float)):
         raise ApiError("duration_ms must be a number between 0 and 3600000", status=400, code="validation_error")
-    duration_ms = round(float(duration_raw), 2)
+    try:
+        duration_value = float(duration_raw)
+    except (OverflowError, ValueError):
+        raise ApiError("duration_ms must be a number between 0 and 3600000", status=400, code="validation_error") from None
+    if not math.isfinite(duration_value) or duration_value < 0 or duration_value > 3_600_000:
+        raise ApiError("duration_ms must be a number between 0 and 3600000", status=400, code="validation_error")
+    duration_ms = round(duration_value, 2)
     error_text = payload.get("error")
     if error_text is not None and not isinstance(error_text, str):
         raise ApiError("error must be a string", status=400, code="validation_error")

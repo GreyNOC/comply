@@ -102,6 +102,14 @@ def test_meta_and_settings(client):
     assert client.put("/api/settings", json={"bogus": 1}, headers=headers).status_code == 400
     assert client.put("/api/settings", json={"approval_ttl_minutes": 0}, headers=headers).status_code == 400
     assert client.put("/api/settings", json={"workspace_name": ""}, headers=headers).status_code == 400
+    for raw in (
+        '{"approval_ttl_minutes": Infinity}',
+        '{"approval_ttl_minutes": NaN}',
+        '{"approval_ttl_minutes": 1.5}',
+    ):
+        response = client.put("/api/settings", data=raw, content_type="application/json", headers=headers)
+        assert response.status_code == 400
+        assert response.get_json()["code"] == "validation_error"
 
     # New approval TTL applies to newly created approvals (30 minutes).
     finance = get_token(client, "agt_finance_ops")["access_token"]
@@ -116,6 +124,30 @@ def test_meta_and_settings(client):
     audit = client.get("/api/audit?event=settings.updated", headers=headers).get_json()
     assert audit["total"] == 1
     assert audit["events"][0]["context"]["changes"]["workspace_name"] == "Acme AI Labs"
+
+
+def test_non_finite_and_fractional_fields_rejected(admin):
+    client, headers = admin
+    for raw in (
+        '{"name":"Bad TTL","owner_name":"QA","owner_email":"qa@example.com","max_token_ttl_seconds":Infinity}',
+        '{"name":"Bad TTL","owner_name":"QA","owner_email":"qa@example.com","max_token_ttl_seconds":NaN}',
+        '{"name":"Bad TTL","owner_name":"QA","owner_email":"qa@example.com","max_token_ttl_seconds":1.5}',
+        '{"name":"Bad Rate","owner_name":"QA","owner_email":"qa@example.com","rate_limit_per_min":Infinity}',
+    ):
+        response = client.post("/api/agents", data=raw, content_type="application/json", headers=headers)
+        assert response.status_code == 400, response.get_data(as_text=True)
+        assert response.get_json()["code"] == "validation_error"
+    for raw in (
+        '{"name":"Bad NaN","effect":"deny","actions":["qa:x"],"conditions":[{"field":"amount_usd","op":"eq","value":NaN}]}',
+        '{"name":"Bad Inf","effect":"deny","actions":["qa:x"],"conditions":[{"field":"amount_usd","op":"gte","value":Infinity}]}',
+        '{"name":"Bad In","effect":"deny","actions":["qa:x"],"conditions":[{"field":"amount_usd","op":"in","value":[NaN]}]}',
+        '{"name":"Bad Priority","effect":"deny","actions":["qa:x"],"priority":Infinity}',
+        '{"name":"Bad Fraction","effect":"deny","actions":["qa:x"],"priority":1.5}',
+    ):
+        response = client.post("/api/policies", data=raw, content_type="application/json", headers=headers)
+        assert response.status_code == 400, response.get_data(as_text=True)
+        assert response.get_json()["code"] == "validation_error"
+    assert client.get("/api/audit?limit=Infinity", headers=headers).status_code == 400
 
 
 def test_approval_ttl_setting_controls_new_approvals(client):
@@ -629,6 +661,10 @@ def test_simulate_has_no_side_effects(admin, app):
     assert client.post("/api/simulate", json={"agent_id": "agt_finance_ops", "action": "*"}, headers=headers).status_code == 400
     assert client.post("/api/simulate", json={"agent_id": "agt_finance_ops", "action": "payments:read", "context": "nope"}, headers=headers).status_code == 400
     assert client.post("/api/simulate", json={"agent_id": "agt_finance_ops", "action": "payments:read", "context": [1, 2, 3]}, headers=headers).status_code == 400
+    raw_nan = '{"agent_id":"agt_finance_ops","action":"payments:charge","resource":"payments/vendor/x","context":{"amount_usd":NaN}}'
+    nan_sim = client.post("/api/simulate", data=raw_nan, content_type="application/json", headers=headers)
+    assert nan_sim.status_code == 400
+    assert nan_sim.get_json()["code"] == "validation_error"
 
     # Viewers can run read-only simulations.
     client.post("/api/auth/logout", json={}, headers=headers)
@@ -960,6 +996,10 @@ def test_console_accessibility_markup_regressions(client):
     assert '<h2 class="empty-title">' in ui_js
     audit_js = client.get("/static/js/pages/audit.js").get_data(as_text=True)
     assert '<dl class="verify-meta">' in audit_js and "</dl>" in audit_js
+    approvals_js = client.get("/static/js/pages/approvals.js").get_data(as_text=True)
+    assert 'role="tabpanel"' in approvals_js
+    assert 'aria-controls="approval-tabpanel"' in approvals_js
+    assert "focusActiveTabAfterRender" in approvals_js
 
 
 def test_oversized_payload_is_rejected(client):

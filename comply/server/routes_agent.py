@@ -7,7 +7,13 @@ from typing import Any
 
 from flask import Blueprint, current_app, jsonify, request
 
-from .authz import match_pattern, normalize_action, potential_scopes, static_permissions
+from .authz import (
+    match_pattern,
+    normalize_action,
+    potential_scopes,
+    static_permissions,
+    validate_action_pattern,
+)
 from .decisions import agent_get_approval, authorize_agent, report_execution
 from .security import API_KEY_PREFIX, TokenError
 from .services import (
@@ -99,6 +105,10 @@ def _scopes_from_raw(raw: Any, *, field: str = "scopes") -> list[str]:
         if not isinstance(item, str) or not item.strip():
             raise ApiError(f"{field} must contain non-empty strings", status=400, code="scope_invalid")
         normalized = item.strip().lower()
+        try:
+            normalized = validate_action_pattern(normalized)
+        except ValueError as exc:
+            raise ApiError(str(exc), status=400, code="scope_invalid") from None
         if normalized not in scopes:
             scopes.append(normalized)
     return scopes

@@ -2,6 +2,30 @@
 
 All notable changes to Comply are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.2] - 2026-12-18
+
+Second QA/QC hardening pass: non-finite numeric input rejection and guardrail fail-safe enforcement, token scope validation, bounded login-limiter state, approvals tab accessibility, and simulator/trace contrast fixes.
+
+### Security
+
+- **Numeric guardrail fail-safe fixed:** context values such as `"nan"`, `"NaN"`, `"-inf"`, `"1e999"`, or integers beyond float range previously evaluated numeric comparisons as `false`, allowing deny/require-approval guardrails to be skipped. Non-finite or unrepresentable values are now treated as non-numeric (`unknown`), so numeric guardrails fail safe and require approval/deny as configured.
+- **Non-finite numeric inputs rejected with 400 instead of 500/acceptance:** JSON `NaN`, `Infinity`, and `-Infinity` (and fractional floats for integer fields) are rejected in authorization/simulation contexts, policy condition values (`eq`/`in`/numeric), execution `duration_ms`, workspace settings, agent limits, and token TTLs. `coerce_int` rejects non-finite/fractional values; `canonical_json` uses `allow_nan=False`.
+- **Scope validation:** requested and delegated token scopes must be valid action patterns (`resource:action`, wildcard forms, or `*`) up to 80 characters; malformed or oversized scopes are rejected with `400 scope_invalid` before grant matching.
+- **Login limiter memory bound:** `LoginLimiter` now prunes stale entries and caps tracked IP/email keys (default 4096), evicting the oldest keys under distributed failed-login probing.
+
+### Fixed
+
+- **Approvals tabs accessibility:** status tabs now use tab IDs, `aria-controls`, roving `tabindex`, and an `ARIA tabpanel`; ArrowLeft/ArrowRight/Home/End navigate tabs and focus is restored to the active tab after re-render.
+- **Simulator, trace, and trend contrast:** `.sim-result-kicker`, `.sim-trace-title`, `.sim-note`, `.trace-detail`, `.trace-step-detail`, and `.trend-flat` now meet WCAG AA on tinted result backgrounds and raised surfaces.
+- Added regression tests for non-finite values across policy conditions, guardrails, settings, agents, tokens, executions, and simulations, plus scope syntax/length validation, limiter eviction, and approvals tab markup.
+
+### Verification
+
+- Automated suite: **132 tests pass** from the repository and extracted source distribution.
+- Live API probes: all non-finite/fractional inputs return structured `400` errors (no `500`s); string `"nan"`/`"-inf"`/`"1e999"` and huge-integer contexts fail safe to `require_approval`; raw JSON `NaN`/`Infinity` contexts return `400 validation_error`.
+- Browser QA: **64/64** responsive layout checks across all routes at 320/360/390/768/1024/1440px plus narrow drawers/modals; **39/39** deep lifecycle/simulator/approvals/audit/settings/accessibility checks; **21/21** core login/policy/role/viewer/lockdown/mobile flows; **22/22** full-page axe-core scans (0 violations) across login, error and locked login, all admin/viewer routes, settings lockdown banner, and mobile menu; zero unexpected console/network errors.
+- Static checks (`pyflakes`, `compileall`, Node ES-module syntax, OpenAPI 3.1, Markdown links), security scans (gitleaks, Semgrep, `pip-audit --strict`), packaging (wheel/sdist, `twine check`, sdist tests, wheel smoke, CycloneDX SBOM), and container smoke (non-root gunicorn, `/readyz`, fonts, theme assets) repeated for the release.
+
 ## [0.3.1] - 2026-12-18
 
 QA/QC patch release: accessibility remediation across the Seshat console, audit CSV export hardening, API contract corrections, and small operational fixes. No schema, auth, or authorization behavior changes.
@@ -149,6 +173,7 @@ Initial public release of Comply — identity and access management for AI agent
 
 - Comply `0.1.0` is a single-node, SQLite-backed control plane with local operator accounts. See [docs/security.md](docs/security.md) for the threat model, production checklist, and known limitations.
 
+[0.3.2]: https://github.com/GreyNOC/comply/releases/tag/v0.3.2
 [0.3.1]: https://github.com/GreyNOC/comply/releases/tag/v0.3.1
 [0.3.0]: https://github.com/GreyNOC/comply/releases/tag/v0.3.0
 [0.2.0]: https://github.com/GreyNOC/comply/releases/tag/v0.2.0

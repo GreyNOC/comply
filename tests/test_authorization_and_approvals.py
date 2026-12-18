@@ -76,6 +76,22 @@ class TestSeedPolicyDecisions:
         assert relevant["fail_safe"] is True
         assert relevant["condition_state"] == "unknown"
 
+    def test_non_finite_like_amounts_fail_safe_and_raw_non_finite_json_rejected(self, client):
+        token = get_token(client, "agt_finance_ops")["access_token"]
+        for poison in ("nan", "NaN", "-inf", "1e999", 10**400):
+            result = authorize(client, token, "payments:charge", "payments/vendor/poison", {"amount_usd": poison})
+            assert result["decision"] == "require_approval", f"poison {poison!r} bypassed approval gate"
+            assert result["allowed"] is False
+            assert "failed safe" in result["reason"].lower() or "could not be evaluated" in result["reason"].lower()
+        for raw in (
+            '{"action":"payments:charge","resource":"payments/vendor/x","context":{"amount_usd":NaN}}',
+            '{"action":"payments:charge","resource":"payments/vendor/x","context":{"amount_usd":Infinity}}',
+            '{"action":"payments:charge","resource":"payments/vendor/x","context":{"amount_usd":-Infinity}}',
+        ):
+            response = client.post("/v1/authorize", data=raw, content_type="application/json", headers=bearer(token))
+            assert response.status_code == 400
+            assert response.get_json()["code"] == "validation_error"
+
     def test_pii_export_policy_and_fail_safe(self, client):
         token = get_token(client, "agt_atlas_analyst")["access_token"]
         restricted = authorize(client, token, "data:export", "exports/customer-pii", {"data_classification": "restricted"})
@@ -468,6 +484,13 @@ class TestExecutionReporting:
         assert client.post("/v1/executions", json={"request_id": request_id, "status": "success"}, headers=bearer(finance)).status_code == 400
         assert client.post("/v1/executions", json={"request_id": request_id, "status": "success", "duration_ms": -1}, headers=bearer(finance)).status_code == 400
         assert client.post("/v1/executions", json={"request_id": request_id, "status": "weird", "duration_ms": 1}, headers=bearer(finance)).status_code == 400
+        for raw in (
+            f'{{"request_id":"{request_id}","status":"success","duration_ms":NaN}}',
+            f'{{"request_id":"{request_id}","status":"success","duration_ms":Infinity}}',
+        ):
+            response = client.post("/v1/executions", data=raw, content_type="application/json", headers=bearer(finance))
+            assert response.status_code == 400
+            assert response.get_json()["code"] == "validation_error"
 
         with app.extensions["comply_db"].read() as conn:
             rows = conn.execute("SELECT event_type, reason FROM audit_events WHERE request_id = ? ORDER BY id", (request_id,)).fetchall()

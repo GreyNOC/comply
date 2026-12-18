@@ -2049,7 +2049,7 @@ tr.clickable:hover .agent-name-link,
 }
 .trend-flat {
   background: var(--sx-raised);
-  color: var(--sx-muted);
+  color: var(--sx-sub);
 }
 .sparkline {
   opacity: 0.9;
@@ -2349,7 +2349,7 @@ tr.clickable:hover .agent-name-link,
   font-size: 10px;
   font-weight: 500;
   letter-spacing: 0.06em;
-  color: var(--sx-muted);
+  color: var(--sx-sub);
 }
 .sim-result-title {
   color: var(--sx-ink);
@@ -2380,7 +2380,7 @@ tr.clickable:hover .agent-name-link,
   color: var(--sx-muted);
 }
 .sim-note {
-  color: var(--sx-muted);
+  color: var(--sx-sub);
 }
 .sim-trace-title {
   font-family: var(--font-mono);
@@ -2388,7 +2388,7 @@ tr.clickable:hover .agent-name-link,
   font-weight: 500;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--sx-muted);
+  color: var(--sx-sub);
 }
 .cred-row {
   border-color: var(--sx-line-soft);
@@ -2452,7 +2452,7 @@ tr.clickable:hover .agent-name-link,
 }
 .trace-step-detail,
 .trace-detail {
-  color: var(--sx-muted);
+  color: var(--sx-sub);
 }
 .eval-true {
   color: #7bdca7;

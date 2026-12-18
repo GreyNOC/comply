@@ -15,6 +15,7 @@ Policy precedence: deny > require_approval > allow > default deny.
 
 from __future__ import annotations
 
+import math
 import re
 from datetime import datetime
 from functools import lru_cache
@@ -144,6 +145,8 @@ def _numeric_value(value: Any, field: str) -> int | float:
 def _validate_scalar(value: Any, field: str) -> Any:
     if value is None or isinstance(value, (dict, list)):
         raise ValueError(f"{field} must be a string, number, or boolean")
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ValueError(f"{field} must be a finite number")
     return value
 
 
@@ -164,6 +167,8 @@ def validate_condition(raw: Any) -> dict[str, Any]:
         for item in value:
             if item is None or isinstance(item, (list, dict)):
                 raise ValueError(f"'{op}' values must be strings, numbers, or booleans")
+            if isinstance(item, float) and not math.isfinite(item):
+                raise ValueError(f"'{op}' values must be finite numbers")
             cleaned.append(item)
         value = cleaned
     elif op in ("gt", "gte", "lt", "lte"):
@@ -198,13 +203,18 @@ def _as_number(value: Any) -> float | None:
     if isinstance(value, bool) or value is None:
         return None
     if isinstance(value, (int, float)):
-        return float(value)
-    if isinstance(value, str):
         try:
-            return float(value.strip())
+            number = float(value)
+        except (OverflowError, ValueError):
+            return None
+    elif isinstance(value, str):
+        try:
+            number = float(value.strip())
         except ValueError:
             return None
-    return None
+    else:
+        return None
+    return number if math.isfinite(number) else None
 
 
 def _equal(actual: Any, expected: Any) -> bool:

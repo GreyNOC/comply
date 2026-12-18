@@ -29,6 +29,8 @@ const TABS = [
   { key: "all", label: "All" },
 ];
 
+let focusActiveTabAfterRender = false;
+
 const CONTEXT_ORDER = [
   "amount_usd",
   "currency",
@@ -292,7 +294,7 @@ export async function render(container, ctx) {
     const count = counts[tab.key];
     const active = tab.key === activeTab;
     return `
-      <button class="tab${active ? " active" : ""}" type="button" role="tab" aria-selected="${active}" data-tab="${tab.key}">
+      <button class="tab${active ? " active" : ""}" type="button" role="tab" id="approval-tab-${tab.key}" aria-selected="${active}" aria-controls="approval-tabpanel" tabindex="${active ? "0" : "-1"}" data-tab="${tab.key}">
         ${tab.label}
         ${count > 0 || tab.key === "pending" ? `<span class="tab-count${tab.key === "pending" && count > 0 ? " tab-count-alert" : ""}">${count}</span>` : ""}
       </button>
@@ -333,23 +335,39 @@ export async function render(container, ctx) {
         <div class="tabs" role="tablist" aria-label="Approval status">${tabsHtml}</div>
       </div>
 
-      ${focusBanner}
-      ${contentHtml}
+      <div class="tab-panel" id="approval-tabpanel" role="tabpanel" aria-labelledby="approval-tab-${activeTab}" tabindex="0">
+        ${focusBanner}
+        ${contentHtml}
+      </div>
     </div>
   `;
 
   container.querySelector("#approvals-refresh")?.addEventListener("click", () => ctx.reload());
 
-  container.querySelectorAll("[data-tab]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const tab = button.dataset.tab;
-      if (tab === activeTab && !focusId) return;
-      const target = tab === "pending" ? "#/approvals" : `#/approvals?tab=${tab}`;
-      if (window.location.hash === target) {
-        ctx.reload();
-      } else {
-        window.location.hash = target;
-      }
+  const tabButtons = Array.from(container.querySelectorAll("[data-tab]"));
+  const activateTab = (button) => {
+    const tab = button.dataset.tab;
+    if (tab === activeTab && !focusId) return;
+    const target = tab === "pending" ? "#/approvals" : `#/approvals?tab=${tab}`;
+    if (window.location.hash === target) {
+      ctx.reload();
+    } else {
+      window.location.hash = target;
+    }
+  };
+  tabButtons.forEach((button, index) => {
+    button.addEventListener("click", () => activateTab(button));
+    button.addEventListener("keydown", (event) => {
+      let next = null;
+      if (event.key === "ArrowRight") next = tabButtons[(index + 1) % tabButtons.length];
+      else if (event.key === "ArrowLeft") next = tabButtons[(index - 1 + tabButtons.length) % tabButtons.length];
+      else if (event.key === "Home") next = tabButtons[0];
+      else if (event.key === "End") next = tabButtons[tabButtons.length - 1];
+      if (!next) return;
+      event.preventDefault();
+      focusActiveTabAfterRender = next.dataset.tab !== activeTab || Boolean(focusId);
+      next.focus();
+      activateTab(next);
     });
   });
 
@@ -396,5 +414,9 @@ export async function render(container, ctx) {
       const focusedEl = container.querySelector(".approval-card.focused");
       if (focusedEl) focusedEl.scrollIntoView({ behavior: "smooth", block: "center" });
     });
+  }
+  if (focusActiveTabAfterRender) {
+    focusActiveTabAfterRender = false;
+    container.querySelector('.tabs [role="tab"][aria-selected="true"]')?.focus();
   }
 }

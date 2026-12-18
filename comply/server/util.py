@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import secrets
 from datetime import datetime, timezone
@@ -31,7 +32,14 @@ def parse_iso(value: str | None) -> datetime | None:
 
 def canonical_json(value: Any) -> str:
     """Stable JSON used for hashing and deterministic audit payloads."""
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
+    return json.dumps(
+        value,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+        default=str,
+    )
 
 
 def sha256_hex(text: str) -> str:
@@ -88,10 +96,15 @@ def coerce_int(value: Any, *, field: str, minimum: int, maximum: int, default: i
         raise ValueError(f"{field} is required")
     if isinstance(value, bool):
         raise ValueError(f"{field} must be an integer")
-    try:
+    if isinstance(value, float):
+        if not math.isfinite(value) or not value.is_integer():
+            raise ValueError(f"{field} must be an integer")
         number = int(value)
-    except (TypeError, ValueError) as exc:
-        raise ValueError(f"{field} must be an integer") from exc
+    else:
+        try:
+            number = int(value)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError(f"{field} must be an integer") from exc
     if number < minimum or number > maximum:
         raise ValueError(f"{field} must be between {minimum} and {maximum}")
     return number
@@ -103,6 +116,8 @@ def coerce_bool(value: Any, *, default: bool = True) -> bool:
     if isinstance(value, bool):
         return value
     if isinstance(value, (int, float)):
+        if isinstance(value, float) and not math.isfinite(value):
+            raise ValueError("Expected a boolean value")
         return bool(value)
     if isinstance(value, str):
         lowered = value.strip().lower()
@@ -117,7 +132,9 @@ def ok_json_safe(value: Any, *, depth: int = 0, max_depth: int = 6) -> bool:
     """Return True when ``value`` is JSON-serializable without exotic objects."""
     if depth > max_depth:
         return False
-    if value is None or isinstance(value, (str, int, float, bool)):
+    if isinstance(value, float):
+        return math.isfinite(value)
+    if value is None or isinstance(value, (str, int, bool)):
         return True
     if isinstance(value, list):
         return len(value) <= 100 and all(ok_json_safe(item, depth=depth + 1, max_depth=max_depth) for item in value)

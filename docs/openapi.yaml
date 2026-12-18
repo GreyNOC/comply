@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Comply Agent API
-  version: 0.3.1
+  version: 0.3.2
   summary: Machine-readable contract for the agent-facing Comply API.
   description: |
     Short-lived Ed25519 credentials, policy authorization, human approvals,
@@ -331,7 +331,7 @@ components:
           const: Comply
         version:
           type: string
-          example: 0.3.1
+          example: 0.3.2
         time:
           type: string
           format: date-time

@@ -64,9 +64,10 @@ control_bp = Blueprint("control_api", __name__, url_prefix="/api")
 class LoginLimiter:
     """In-memory sliding-window limiter for failed console sign-ins."""
 
-    def __init__(self, max_attempts: int = 8, window_seconds: int = 300):
+    def __init__(self, max_attempts: int = 8, window_seconds: int = 300, max_keys: int = 4096):
         self.max_attempts = max_attempts
         self.window_seconds = window_seconds
+        self.max_keys = max(1, int(max_keys))
         self._failures: dict[str, list[float]] = {}
         self._lock = threading.Lock()
 
@@ -78,6 +79,10 @@ class LoginLimiter:
             self._failures.pop(key, None)
         return entries
 
+    def _prune_all(self, now: float) -> None:
+        for key in list(self._failures):
+            self._prune(key, now)
+
     def is_blocked(self, key: str) -> bool:
         with self._lock:
             return len(self._prune(key, time.monotonic())) >= self.max_attempts
@@ -86,6 +91,11 @@ class LoginLimiter:
         with self._lock:
             now = time.monotonic()
             entries = self._prune(key, now)
+            if key not in self._failures and len(self._failures) >= self.max_keys:
+                self._prune_all(now)
+                while len(self._failures) >= self.max_keys:
+                    # Dicts preserve insertion order; evict the oldest tracked key.
+                    self._failures.pop(next(iter(self._failures)), None)
             entries.append(now)
             self._failures[key] = entries
 

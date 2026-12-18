@@ -119,6 +119,17 @@ class TestConditions:
         with pytest.raises(ValueError):
             validate_condition({"field": "env", "op": "in", "value": "production"})
 
+    def test_condition_rejects_non_finite_numbers(self):
+        for bad in (float("nan"), float("inf"), float("-inf")):
+            for op in ("eq", "neq", "contains"):
+                with pytest.raises(ValueError, match="finite"):
+                    validate_condition({"field": "amount_usd", "op": op, "value": bad})
+            for op in ("in", "not_in"):
+                with pytest.raises(ValueError, match="finite"):
+                    validate_condition({"field": "amount_usd", "op": op, "value": [bad]})
+            with pytest.raises(ValueError, match="finite"):
+                validate_condition({"field": "amount_usd", "op": "gte", "value": bad})
+
     @pytest.mark.parametrize(
         "cond,ctx,expected",
         [
@@ -127,6 +138,10 @@ class TestConditions:
             ({"field": "amount_usd", "op": "gt", "value": 500}, {"amount_usd": "501"}, "true"),
             ({"field": "amount_usd", "op": "gte", "value": 500}, {}, "unknown"),
             ({"field": "amount_usd", "op": "gte", "value": 500}, {"amount_usd": "many"}, "unknown"),
+            ({"field": "amount_usd", "op": "gte", "value": 500}, {"amount_usd": "nan"}, "unknown"),
+            ({"field": "amount_usd", "op": "gte", "value": 500}, {"amount_usd": "-inf"}, "unknown"),
+            ({"field": "amount_usd", "op": "gte", "value": 500}, {"amount_usd": "1e999"}, "unknown"),
+            ({"field": "amount_usd", "op": "gte", "value": 500}, {"amount_usd": 10**400}, "unknown"),
             ({"field": "env", "op": "eq", "value": "production"}, {"env": "PRODUCTION"}, "true"),
             ({"field": "env", "op": "neq", "value": "prod"}, {"env": "staging"}, "true"),
             ({"field": "env", "op": "in", "value": ["staging", "development"]}, {"env": "staging"}, "true"),
@@ -274,6 +289,16 @@ class TestEvaluateAccess:
         assert missing_deny["code"] == "policy_denied"
         safe = evaluate_access(agent, ROLES, [deny], ["data:export"], "data:export", "exports/x", {"data_classification": "internal"})
         assert safe["decision"] == "allow"
+
+    def test_numeric_guardrail_fails_safe_for_non_finite_context_values(self):
+        gate = policy(conditions=[{"field": "amount_usd", "op": "gte", "value": 500}])
+        for poison in ("nan", "NaN", "-inf", "1e999", 10**400):
+            result = evaluate_access(
+                make_agent(), ROLES, [gate], ["payments:charge"], "payments:charge", "payments/vendor/acme", {"amount_usd": poison}
+            )
+            assert result["decision"] == "require_approval", f"poison value {poison!r} bypassed guardrail"
+            assert result["allowed"] is False
+            assert "failed safe" in result["reason"].lower() or "could not be evaluated" in result["reason"].lower()
 
     def test_deny_beats_approval(self):
         gate = policy(id="pol_gate", name="Gate", effect="require_approval")

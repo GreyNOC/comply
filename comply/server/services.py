@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import secrets
 import sqlite3
@@ -1477,10 +1478,15 @@ def issue_token_response(
     else:
         if isinstance(ttl_seconds, bool):
             raise ApiError("ttl_seconds must be an integer", status=400, code="ttl_invalid")
-        try:
+        if isinstance(ttl_seconds, float):
+            if not math.isfinite(ttl_seconds) or not ttl_seconds.is_integer():
+                raise ApiError("ttl_seconds must be an integer", status=400, code="ttl_invalid")
             ttl = int(ttl_seconds)
-        except (TypeError, ValueError):
-            raise ApiError("ttl_seconds must be an integer", status=400, code="ttl_invalid") from None
+        else:
+            try:
+                ttl = int(ttl_seconds)
+            except (TypeError, ValueError, OverflowError):
+                raise ApiError("ttl_seconds must be an integer", status=400, code="ttl_invalid") from None
         if ttl < 1 or ttl > cap:
             raise ApiError(
                 f"ttl_seconds must be between 1 and {cap} for this agent",
@@ -1505,6 +1511,10 @@ def issue_token_response(
             if not isinstance(raw_scope, str) or not raw_scope.strip():
                 raise ApiError("scopes must be non-empty strings", status=400, code="scope_invalid")
             normalized = raw_scope.strip().lower()
+            try:
+                normalized = validate_action_pattern(normalized)
+            except ValueError as exc:
+                raise ApiError(str(exc), status=400, code="scope_invalid") from None
             if normalized not in scopes:
                 scopes.append(normalized)
         if len(scopes) > 60:
